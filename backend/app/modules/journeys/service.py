@@ -1,0 +1,135 @@
+import hashlib
+import uuid
+
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.integrations.base import GeocodeResult, MapsProvider
+from app.modules.fleet.models import TransportAsset
+from app.modules.journeys.models import GeocodeCache, Journey
+from app.modules.journeys.schemas import JourneyCreate
+from app.modules.providers.models import ProviderProfile, VerificationStatus
+
+
+def _hash_query(query: str) -> str:
+    normalized = " ".join(query.strip().lower().split())
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+async def resolve_location(
+    db: AsyncSession,
+    query: str,
+    maps: MapsProvider,
+) -> GeocodeResult:
+    q_hash = _hash_query(query)
+    cached = await db.scalar(select(GeocodeCache).where(GeocodeCache.query_hash == q_hash))
+    if cached is not None:
+        return GeocodeResult(
+            lat=cached.lat,
+            lng=cached.lng,
+            formatted_address=cached.formatted_address,
+        )
+
+    result = await maps.geocode(query)
+    db.add(
+        GeocodeCache(
+            query_hash=q_hash,
+            query_text=query.strip()[:255],
+            lat=result.lat,
+            lng=result.lng,
+            formatted_address=result.formatted_address[:512],
+        )
+    )
+    await db.flush()
+    return result
+
+
+async def _get_approved_provider(db: AsyncSession, user_id: uuid.UUID) -> ProviderProfile:
+    provider = await db.scalar(select(ProviderProfile).where(ProviderProfile.user_id == user_id))
+    if provider is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Provider profile not found",
+        )
+    if provider.verification_status != VerificationStatus.APPROVED.value:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Provider verification must be APPROVED before creating journeys",
+        )
+    return provider
+
+
+async def create_journey(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    payload: JourneyCreate,
+    maps: MapsProvider,
+) -> Journey:
+    provider = await _get_approved_provider(db, user_id)
+
+    asset = await db.scalar(
+        select(TransportAsset).where(
+            TransportAsset.id == payload.asset_id,
+            TransportAsset.provider_id == provider.id,
+            TransportAsset.is_active.is_(True),
+        )
+    )
+    if asset is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Active transport asset not found for provider",
+        )
+
+    if payload.origin_lat is not None and payload.origin_lng is not None:
+        origin = GeocodeResult(
+            lat=payload.origin_lat,
+            lng=payload.origin_lng,
+            formatted_address=payload.origin_name.strip(),
+        )
+    else:
+        origin = await resolve_location(db, payload.origin_name, maps)
+
+    if payload.destination_lat is not None and payload.destination_lng is not None:
+        dest = GeocodeResult(
+            lat=payload.destination_lat,
+            lng=payload.destination_lng,
+            formatted_address=payload.destination_name.strip(),
+        )
+    else:
+        dest = await resolve_location(db, payload.destination_name, maps)
+
+    route = await maps.get_route((origin.lat, origin.lng), (dest.lat, dest.lng))
+
+    journey = Journey(
+        provider_id=provider.id,
+        asset_id=asset.id,
+        origin_name=payload.origin_name.strip(),
+        origin_lat=origin.lat,
+        origin_lng=origin.lng,
+        destination_name=payload.destination_name.strip(),
+        destination_lat=dest.lat,
+        destination_lng=dest.lng,
+        route_geom=route.route_wkt,
+        route_coords=route.route_coords,
+        distance_meters=route.distance_meters,
+        duration_seconds=route.duration_seconds,
+        departure_at=payload.departure_at,
+        estimated_arrival_at=payload.estimated_arrival_at,
+    )
+    db.add(journey)
+    await db.commit()
+    await db.refresh(journey)
+    return journey
+
+
+async def list_my_journeys(db: AsyncSession, user_id: uuid.UUID) -> list[Journey]:
+    provider = await db.scalar(select(ProviderProfile).where(ProviderProfile.user_id == user_id))
+    if provider is None:
+        return []
+    result = await db.scalars(
+        select(Journey)
+        .where(Journey.provider_id == provider.id)
+        .order_by(Journey.departure_at.desc())
+    )
+    return list(result.all())

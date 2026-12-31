@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { SearchCapacityPage } from "./SearchCapacityPage";
+
+vi.mock("@/shared/api/client", () => ({
+  apiClient: {
+    GET: vi.fn(async () => ({
+      data: [
+        {
+          id: "cargo-1",
+          trader_id: "t-1",
+          category: "AGRI",
+          handling_flags: [],
+          pickup_name: "Nashik",
+          pickup_lat: 19.9975,
+          pickup_lng: 73.7898,
+          drop_name: "Bhiwandi",
+          drop_lat: 19.2813,
+          drop_lng: 73.0483,
+          preferred_date_from: null,
+          preferred_date_to: null,
+          total_weight_grams: 500000,
+          total_volume_cm3: 1200000,
+          min_footprint_mm2: 1870000,
+          created_at: "2026-12-27T06:00:00Z",
+          packages: [],
+        },
+      ],
+    })),
+    POST: vi.fn(async () => ({
+      data: {
+        cargo_requirement_id: "cargo-1",
+        stage1_candidates: 1,
+        matches: [
+          {
+            listing_id: "list-1",
+            journey_id: "j-1",
+            provider_id: "p-1",
+            provider_name: "Malwa Roadlines",
+            trust_tier: "TIER_1",
+            origin_name: "Indore",
+            destination_name: "Mumbai",
+            departure_at: "2027-01-10T08:00:00Z",
+            estimated_arrival_at: "2027-01-10T22:00:00Z",
+            cut_off_at: "2027-01-10T06:00:00Z",
+            distance_meters: 580000,
+            duration_seconds: 50400,
+            remaining_weight_grams: 3500000,
+            actual_weight_grams: 500000,
+            volumetric_weight_grams: 240000,
+            chargeable_weight_grams: 500000,
+            price_per_kg_paise: 600,
+            estimated_price_paise: 300000,
+            used_repack: false,
+            layout_preview: {
+              effective_length_mm: 4220,
+              effective_width_mm: 1970,
+              rects: [
+                {
+                  id: "off-1",
+                  label: "Offline Cargo (Cab)",
+                  allocation_type: "OFFLINE_OCCUPANCY",
+                  x_mm: 0,
+                  y_mm: 0,
+                  length_mm: 1220,
+                  width_mm: 1970,
+                  used_height_mm: 2000,
+                  rotated: false,
+                  is_locked: true,
+                },
+                {
+                  id: "cand-0",
+                  label: "Onion Sack ×7",
+                  allocation_type: "CANDIDATE",
+                  x_mm: 1220,
+                  y_mm: 0,
+                  length_mm: 850,
+                  width_mm: 550,
+                  used_height_mm: 1820,
+                  rotated: false,
+                  is_locked: false,
+                },
+              ],
+            },
+          },
+        ],
+      },
+    })),
+  },
+}));
+
+describe("SearchCapacityPage 2D fit preview", () => {
+  it("renders matching corridor card and opens 2D portrait truck preview", async () => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={qc}>
+          <SearchCapacityPage />
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    const previewBtn = await waitFor(() => screen.getByText("Preview 2D Fit"));
+    expect(screen.getByText(/Malwa Roadlines/i)).toBeTruthy();
+
+    fireEvent.click(previewBtn);
+
+    const svgMap = await waitFor(() =>
+      screen.getByRole("img", { name: /Portrait 2D truck floor loading map/i })
+    );
+    expect(svgMap).toBeTruthy();
+    expect(screen.getByText("Onion Sack ×7")).toBeTruthy();
+  });
+});

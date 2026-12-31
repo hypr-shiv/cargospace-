@@ -1,0 +1,113 @@
+from dataclasses import dataclass
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class PresignedUpload:
+    upload_url: str
+    object_key: str
+    expires_in_seconds: int
+
+
+@dataclass(frozen=True)
+class KYCSubmissionResult:
+    status: str
+    assigned_tier: str
+    message: str
+
+
+@dataclass(frozen=True)
+class GeocodeResult:
+    lat: float
+    lng: float
+    formatted_address: str
+
+
+@dataclass(frozen=True)
+class RouteResult:
+    route_coords: list[list[float]]  # [[lng, lat], ...]
+    route_wkt: str
+    distance_meters: int
+    duration_seconds: int
+
+
+class MapsProvider(Protocol):
+    async def geocode(self, query: str) -> GeocodeResult: ...
+
+    async def get_route(
+        self,
+        origin: tuple[float, float],  # (lat, lng)
+        destination: tuple[float, float],  # (lat, lng)
+    ) -> RouteResult: ...
+
+
+@dataclass(frozen=True)
+class GatewayOrderResult:
+    gateway_provider: str
+    gateway_order_id: str
+    amount_paise: int
+    currency: str
+    checkout_key: str
+
+
+@dataclass(frozen=True)
+class ParsedWebhookEvent:
+    event_id: str
+    event_type: str
+    gateway_order_id: str
+    gateway_payment_id: str
+    amount_paise: int
+
+
+@dataclass(frozen=True)
+class GatewayRefundResult:
+    gateway_refund_id: str
+    status: str
+
+
+class PaymentGateway(Protocol):
+    provider_name: str
+
+    async def create_order(
+        self,
+        amount_paise: int,
+        receipt: str,
+        expire_by_epoch: int,
+        notes: dict[str, str] | None = None,
+    ) -> GatewayOrderResult: ...
+
+    def verify_webhook_signature(self, raw_body: bytes, signature: str) -> bool: ...
+
+    def parse_webhook_event(self, payload: dict) -> ParsedWebhookEvent: ...
+
+    async def create_refund(
+        self,
+        gateway_payment_id: str,
+        amount_paise: int,
+        idempotency_key: str,
+    ) -> GatewayRefundResult: ...
+
+
+class ObjectStorage(Protocol):
+    async def create_presigned_upload(
+        self,
+        object_key: str,
+        content_type: str,
+        expires_seconds: int = 300,
+    ) -> PresignedUpload: ...
+
+    async def create_presigned_download(
+        self,
+        object_key: str,
+        expires_seconds: int = 300,
+    ) -> str: ...
+
+
+class KYCVerifier(Protocol):
+    async def submit_provider_kyc(
+        self,
+        provider_id: str,
+        business_name: str,
+        pan_number: str,
+        gstin: str | None,
+    ) -> KYCSubmissionResult: ...
