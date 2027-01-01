@@ -54,7 +54,7 @@ function roleHome(role: components["schemas"]["UserRole"]): string {
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { syncWithBackend } = useAuth();
+  const { firebaseUser, syncWithBackend } = useAuth();
 
   const [selectedRole, setSelectedRole] = useState<RoleOption>("TRADER");
   const [phoneDigits, setPhoneDigits] = useState("");
@@ -63,6 +63,12 @@ export function LoginPage() {
   const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [roleMismatch, setRoleMismatch] = useState<components["schemas"]["UserRole"] | null>(
+    null
+  );
+
+  const selectedRoleLabel =
+    ROLE_CARDS.find((card) => card.role === selectedRole)?.title ?? selectedRole;
 
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
@@ -83,34 +89,41 @@ export function LoginPage() {
     }
   }
 
-  async function handleVerifyOtp(e: React.FormEvent) {
-    e.preventDefault();
-    if (!confirmation) return;
+  async function runLoginFlow(action: () => Promise<void>, fallbackError: string) {
     setErrorMsg(null);
+    setRoleMismatch(null);
     setBusy(true);
     try {
-      await confirmation.confirm(otpCode.trim());
-      const user = await syncWithBackend(selectedRole, fullName || undefined);
+      await action();
+      const user = await syncWithBackend(selectedRole, fullName || undefined, true);
+      if (user.role !== selectedRole) {
+        setRoleMismatch(user.role);
+        return;
+      }
       navigate(roleHome(user.role), { replace: true });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Invalid OTP");
+      setErrorMsg(err instanceof Error ? err.message : fallbackError);
     } finally {
       setBusy(false);
     }
   }
 
+  async function handleVerifyOtp(e: React.FormEvent) {
+    e.preventDefault();
+    if (!confirmation) return;
+    await runLoginFlow(async () => {
+      await confirmation.confirm(otpCode.trim());
+    }, "Invalid OTP");
+  }
+
   async function handleGoogleLogin() {
-    setErrorMsg(null);
-    setBusy(true);
-    try {
+    await runLoginFlow(async () => {
       await signInWithGoogle();
-      const user = await syncWithBackend(selectedRole, fullName || undefined);
-      navigate(roleHome(user.role), { replace: true });
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Google sign-in failed");
-    } finally {
-      setBusy(false);
-    }
+    }, "Google sign-in failed");
+  }
+
+  async function handleQuickContinue() {
+    await runLoginFlow(async () => {}, "Failed to switch role");
   }
 
   return (
@@ -223,6 +236,18 @@ export function LoginPage() {
             >
               Continue with Google
             </button>
+
+            {firebaseUser && (
+              <button
+                type="button"
+                onClick={handleQuickContinue}
+                disabled={busy}
+                className="flex min-h-11 w-full items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+              >
+                Continue signed in ({firebaseUser.email ?? firebaseUser.phoneNumber}) as{" "}
+                {selectedRoleLabel}
+              </button>
+            )}
           </form>
         ) : (
           <form onSubmit={handleVerifyOtp} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
@@ -259,6 +284,22 @@ export function LoginPage() {
           <p className="mt-3 rounded-xl bg-red-50 p-3 text-xs font-medium text-red-700">
             {errorMsg}
           </p>
+        )}
+
+        {roleMismatch && (
+          <div className="mt-3 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+            <p className="font-medium">
+              This account is locked as <strong>{roleMismatch}</strong> and cannot
+              switch into <strong>{selectedRole}</strong> via self-login.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate(roleHome(roleMismatch), { replace: true })}
+              className="min-h-10 w-full rounded-lg bg-amber-900 px-3 text-xs font-semibold text-white"
+            >
+              Continue as {roleMismatch}
+            </button>
+          </div>
         )}
 
         <div id="recaptcha-container" />

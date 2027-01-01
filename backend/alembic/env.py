@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.core.config import settings
 from app.core.database import Base
+from app.modules.admin_trust.models import Dispute, Review  # noqa: F401
 from app.modules.bookings.models import Booking, BookingStatusHistory  # noqa: F401
 from app.modules.capacity.models import (  # noqa: F401
     CapacityAllocation,
@@ -14,6 +15,7 @@ from app.modules.capacity.models import (  # noqa: F401
     CapacityListing,
 )
 from app.modules.cargo.models import CargoPackage, CargoRequirement  # noqa: F401
+from app.modules.communications.models import Message  # noqa: F401
 from app.modules.fleet.models import TransportAsset  # noqa: F401
 from app.modules.identity.models import User  # noqa: F401
 from app.modules.journeys.models import GeocodeCache, Journey  # noqa: F401
@@ -21,12 +23,18 @@ from app.modules.payments.models import (  # noqa: F401
     PaymentLedger,
     PaymentOrder,
     Refund,
+    SettlementRecord,
     WebhookEvent,
 )
 from app.modules.providers.models import (  # noqa: F401
     ProviderDocument,
     ProviderProfile,
     VerificationHistory,
+)
+from app.modules.tracking.models import (  # noqa: F401
+    DeliveryProof,
+    PickupVerification,
+    ShipmentMilestone,
 )
 
 config = context.config

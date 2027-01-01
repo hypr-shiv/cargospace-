@@ -18,7 +18,11 @@ interface AuthContextValue {
   firebaseUser: FirebaseUser | null;
   profile: UserRead | null;
   loading: boolean;
-  syncWithBackend: (requestedRole: UserRole, fullName?: string) => Promise<UserRead>;
+  syncWithBackend: (
+    requestedRole: UserRole,
+    fullName?: string,
+    switchRole?: boolean
+  ) => Promise<UserRead>;
   signOut: () => Promise<void>;
 }
 
@@ -30,9 +34,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const syncWithBackend = useCallback(
-    async (requestedRole: UserRole = "TRADER", fullName?: string) => {
+    async (
+      requestedRole: UserRole = "TRADER",
+      fullName?: string,
+      switchRole = false
+    ) => {
       const { data, error } = await apiClient.POST("/api/v1/auth/sync", {
-        body: { requested_role: requestedRole, full_name: fullName ?? null },
+        body: {
+          requested_role: requestedRole,
+          full_name: fullName ?? null,
+          switch_role: switchRole,
+        },
       });
       if (error || !data) {
         throw new Error("Failed to sync user profile with CargoShare server");

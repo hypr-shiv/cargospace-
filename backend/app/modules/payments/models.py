@@ -20,6 +20,14 @@ class LedgerEntryType(StrEnum):
     PLATFORM_FEE = "PLATFORM_FEE"
     PROVIDER_PAYABLE = "PROVIDER_PAYABLE"
     REFUND_DEBIT = "REFUND_DEBIT"
+    SETTLEMENT_RELEASE = "SETTLEMENT_RELEASE"
+
+
+class SettlementStatus(StrEnum):
+    SCHEDULED = "SCHEDULED"
+    ON_HOLD_DISPUTE = "ON_HOLD_DISPUTE"
+    RELEASED = "RELEASED"
+    CANCELLED_REFUND = "CANCELLED_REFUND"
 
 
 class RefundStatus(StrEnum):
@@ -97,6 +105,32 @@ class Refund(Base):
     status: Mapped[str] = mapped_column(
         String(24), default=RefundStatus.PROCESSED.value, nullable=False
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class SettlementRecord(Base):
+    """T+1 provider escrow settlement record created after verified POD."""
+
+    __tablename__ = "settlement_records"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    booking_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("bookings.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    provider_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("provider_profiles.id"), index=True, nullable=False
+    )
+    gross_amount_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    platform_fee_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    net_payout_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(24), default=SettlementStatus.SCHEDULED.value, index=True, nullable=False
+    )
+    scheduled_for: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payout_reference: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

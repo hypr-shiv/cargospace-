@@ -8,7 +8,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.integrations.base import PaymentGateway
+from app.integrations.base import (
+    ComplianceProvider,
+    NotificationSender,
+    ObjectStorage,
+    PaymentGateway,
+)
 from app.modules.bookings.models import Booking, BookingStatus, BookingStatusHistory
 from app.modules.bookings.service import (
     get_authorized_booking,
@@ -35,6 +40,7 @@ from app.modules.payments.models import (
     WebhookEvent,
 )
 from app.modules.payments.schemas import PaymentOrderRead, WebhookAckResponse
+from app.workers.lr_jobs import generate_and_store_booking_lr
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -147,6 +153,9 @@ async def process_payment_webhook(
     raw_body: bytes,
     signature: str,
     gateway: PaymentGateway,
+    compliance: ComplianceProvider | None = None,
+    storage: ObjectStorage | None = None,
+    notifications: NotificationSender | None = None,
 ) -> WebhookAckResponse:
     if not signature or not gateway.verify_webhook_signature(raw_body, signature):
         raise HTTPException(
@@ -246,6 +255,14 @@ async def process_payment_webhook(
                 db, booking.id, order.amount_paise, parsed.gateway_payment_id
             )
             await db.commit()
+            if compliance is not None and storage is not None:
+                await generate_and_store_booking_lr(
+                    db=db,
+                    booking=booking,
+                    compliance=compliance,
+                    storage=storage,
+                    notifications=notifications,
+                )
             return WebhookAckResponse(
                 status="confirmed",
                 booking_id=booking.id,
@@ -340,6 +357,14 @@ async def process_payment_webhook(
                 db, booking.id, order.amount_paise, parsed.gateway_payment_id
             )
             await db.commit()
+            if compliance is not None and storage is not None:
+                await generate_and_store_booking_lr(
+                    db=db,
+                    booking=booking,
+                    compliance=compliance,
+                    storage=storage,
+                    notifications=notifications,
+                )
             return WebhookAckResponse(
                 status="confirmed_after_expiry",
                 booking_id=booking.id,

@@ -404,3 +404,43 @@ async def get_authorized_booking(
             return booking
 
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")
+
+
+async def get_participant_booking(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    role: str,
+    booking_id: uuid.UUID,
+    *,
+    allow_driver: bool = True,
+) -> Booking:
+    """Authorizes trader, provider, admin, or (optionally) assigned journey driver."""
+    from app.modules.journeys.models import Journey
+
+    booking = await db.scalar(
+        select(Booking)
+        .options(selectinload(Booking.history))
+        .execution_options(populate_existing=True)
+        .where(Booking.id == booking_id)
+    )
+    if booking is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")
+
+    if role == "ADMIN":
+        return booking
+    if role == "TRADER" and booking.trader_id == user_id:
+        return booking
+    if role == "PROVIDER":
+        provider = await db.scalar(
+            select(ProviderProfile).where(ProviderProfile.user_id == user_id)
+        )
+        if provider is not None and booking.provider_id == provider.id:
+            return booking
+    if allow_driver and role == "DRIVER":
+        listing = await db.get(CapacityListing, booking.listing_id)
+        if listing is not None:
+            journey = await db.get(Journey, listing.journey_id)
+            if journey is not None and journey.driver_user_id == user_id:
+                return booking
+
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")

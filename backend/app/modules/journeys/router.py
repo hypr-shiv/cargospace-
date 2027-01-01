@@ -1,3 +1,4 @@
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
@@ -8,8 +9,12 @@ from app.core.security import require_roles
 from app.integrations.base import MapsProvider
 from app.integrations.factory import get_maps_provider
 from app.modules.identity.models import User
-from app.modules.journeys.schemas import JourneyCreate, JourneyRead
-from app.modules.journeys.service import create_journey, list_my_journeys
+from app.modules.journeys.schemas import AssignDriverRequest, JourneyCreate, JourneyRead
+from app.modules.journeys.service import (
+    assign_driver_to_journey,
+    create_journey,
+    list_my_journeys,
+)
 
 router = APIRouter(prefix="/journeys", tags=["Journeys"])
 
@@ -32,3 +37,14 @@ async def get_my_journeys(
 ) -> list[JourneyRead]:
     journeys = await list_my_journeys(db, user.id)
     return [JourneyRead.model_validate(j) for j in journeys]
+
+
+@router.post("/{journey_id}/assign-driver", response_model=JourneyRead)
+async def assign_journey_driver(
+    journey_id: uuid.UUID,
+    payload: AssignDriverRequest,
+    user: Annotated[User, Depends(require_roles("PROVIDER"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> JourneyRead:
+    journey = await assign_driver_to_journey(db, user.id, journey_id, payload)
+    return JourneyRead.model_validate(journey)

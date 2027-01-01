@@ -7,8 +7,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_roles
-from app.integrations.base import PaymentGateway
-from app.integrations.factory import get_payment_gateway
+from app.integrations.base import (
+    ComplianceProvider,
+    NotificationSender,
+    ObjectStorage,
+    PaymentGateway,
+)
+from app.integrations.factory import (
+    get_compliance_provider,
+    get_notification_sender,
+    get_object_storage,
+    get_payment_gateway,
+)
 from app.modules.bookings.service import get_authorized_booking
 from app.modules.identity.models import User
 from app.modules.payments.models import PaymentLedger
@@ -42,6 +52,9 @@ async def payment_webhook(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     gateway: Annotated[PaymentGateway, Depends(get_payment_gateway)],
+    compliance: Annotated[ComplianceProvider, Depends(get_compliance_provider)],
+    storage: Annotated[ObjectStorage, Depends(get_object_storage)],
+    notifications: Annotated[NotificationSender, Depends(get_notification_sender)],
 ) -> WebhookAckResponse:
     raw_body = await request.body()
     signature = (
@@ -49,7 +62,15 @@ async def payment_webhook(
         or request.headers.get("x-webhook-signature")
         or ""
     )
-    return await process_payment_webhook(db, raw_body, signature, gateway)
+    return await process_payment_webhook(
+        db,
+        raw_body,
+        signature,
+        gateway,
+        compliance=compliance,
+        storage=storage,
+        notifications=notifications,
+    )
 
 
 @router.get("/bookings/{booking_id}/ledger", response_model=list[PaymentLedgerRead])

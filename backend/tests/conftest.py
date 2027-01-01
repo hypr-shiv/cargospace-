@@ -14,10 +14,13 @@ from app.integrations.base import (
 )
 from app.integrations.factory import (
     get_maps_provider,
+    get_notification_sender,
     get_object_storage,
     get_payment_gateway,
 )
+from app.integrations.notifications.console import DevConsoleNotificationSender
 from app.main import create_app
+from app.modules.admin_trust.models import Dispute, Review  # noqa: F401
 from app.modules.bookings.models import Booking, BookingStatusHistory  # noqa: F401
 from app.modules.capacity.models import (  # noqa: F401
     CapacityAllocation,
@@ -25,6 +28,7 @@ from app.modules.capacity.models import (  # noqa: F401
     CapacityListing,
 )
 from app.modules.cargo.models import CargoPackage, CargoRequirement  # noqa: F401
+from app.modules.communications.models import Message  # noqa: F401
 from app.modules.fleet.models import TransportAsset  # noqa: F401
 from app.modules.identity.models import User  # noqa: F401
 from app.modules.journeys.models import GeocodeCache, Journey  # noqa: F401
@@ -32,6 +36,7 @@ from app.modules.payments.models import (  # noqa: F401
     PaymentLedger,
     PaymentOrder,
     Refund,
+    SettlementRecord,
     WebhookEvent,
 )
 from app.modules.providers.models import (  # noqa: F401
@@ -39,9 +44,17 @@ from app.modules.providers.models import (  # noqa: F401
     ProviderProfile,
     VerificationHistory,
 )
+from app.modules.tracking.models import (  # noqa: F401
+    DeliveryProof,
+    PickupVerification,
+    ShipmentMilestone,
+)
 
 
 class FakeObjectStorage:
+    def __init__(self) -> None:
+        self.stored_objects: dict[str, bytes] = {}
+
     async def create_presigned_upload(
         self,
         object_key: str,
@@ -60,6 +73,15 @@ class FakeObjectStorage:
         expires_seconds: int = 300,
     ) -> str:
         return f"https://minio.local/presigned-get/{object_key}?exp={expires_seconds}"
+
+    async def put_bytes(
+        self,
+        object_key: str,
+        data: bytes,
+        content_type: str,
+    ) -> str:
+        self.stored_objects[object_key] = data
+        return object_key
 
 
 class FakeMapsProvider:
@@ -194,6 +216,7 @@ async def api_client(db_session: AsyncSession):
     fake_storage = FakeObjectStorage()
     fake_maps = FakeMapsProvider()
     fake_gateway = FakePaymentGateway()
+    fake_notifications = DevConsoleNotificationSender()
 
     async def _override_db():
         yield db_session
@@ -202,8 +225,11 @@ async def api_client(db_session: AsyncSession):
     app.dependency_overrides[get_object_storage] = lambda: fake_storage
     app.dependency_overrides[get_maps_provider] = lambda: fake_maps
     app.dependency_overrides[get_payment_gateway] = lambda: fake_gateway
+    app.dependency_overrides[get_notification_sender] = lambda: fake_notifications
+    app.state.fake_storage = fake_storage
     app.state.fake_maps = fake_maps
     app.state.fake_gateway = fake_gateway
+    app.state.fake_notifications = fake_notifications
 
     async with AsyncClient(
         transport=ASGITransport(app=app),

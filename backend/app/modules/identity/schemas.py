@@ -9,6 +9,7 @@ from app.modules.identity.models import UserRole
 class AuthSyncRequest(BaseModel):
     requested_role: UserRole = UserRole.TRADER
     full_name: str | None = Field(default=None, max_length=160)
+    switch_role: bool = False
 
 
 class UserRead(BaseModel):

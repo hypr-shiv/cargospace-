@@ -1,9 +1,18 @@
 from functools import lru_cache
 
 from app.core.config import settings
-from app.integrations.base import KYCVerifier, MapsProvider, ObjectStorage, PaymentGateway
+from app.integrations.base import (
+    ComplianceProvider,
+    KYCVerifier,
+    MapsProvider,
+    NotificationSender,
+    ObjectStorage,
+    PaymentGateway,
+)
+from app.integrations.compliance.lr_pdf import InternalLrPdfGenerator
 from app.integrations.kyc.manual import ManualAdminKYCVerifier
 from app.integrations.maps.osrm_osm import OsrmOsmMapsProvider
+from app.integrations.notifications.console import DevConsoleNotificationSender
 from app.integrations.payments.cashfree import CashfreeGateway
 from app.integrations.payments.razorpay import RazorpayGateway
 from app.integrations.storage.s3 import S3ObjectStorage
@@ -33,6 +42,17 @@ def get_maps_provider() -> MapsProvider:
         osrm_base_url=settings.OSRM_BASE_URL,
         nominatim_base_url=settings.NOMINATIM_BASE_URL,
     )
+
+
+@lru_cache
+def get_compliance_provider() -> ComplianceProvider:
+    return InternalLrPdfGenerator()
+
+
+@lru_cache
+def get_notification_sender() -> NotificationSender:
+    # Phase 6 will switch on settings.NOTIFICATION_PROVIDER == "msg91_whatsapp"
+    return DevConsoleNotificationSender()
 
 
 @lru_cache

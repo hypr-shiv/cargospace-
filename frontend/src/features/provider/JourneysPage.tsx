@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { LayoutGrid, Route } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LayoutGrid, Route, UserCheck } from "lucide-react";
 import { Drawer } from "vaul";
+import { useAuth } from "@/features/auth/AuthContext";
 import { apiClient } from "@/shared/api/client";
 import {
   TruckFloorMap,
@@ -10,8 +11,40 @@ import {
 import { formatIstDateTime, gramsToKg, paiseToInr } from "@/shared/lib/units";
 
 export function JourneysPage() {
+  const { profile } = useAuth();
+  const queryClient = useQueryClient();
   const [inspectListingId, setInspectListingId] = useState<string | null>(null);
   const [selectedRect, setSelectedRect] = useState<TruckFloorRectItem | null>(null);
+  const [driverInputs, setDriverInputs] = useState<Record<string, string>>({});
+  const [assignNotice, setAssignNotice] = useState<string | null>(null);
+
+  const assignMutation = useMutation({
+    mutationFn: async ({
+      journeyId,
+      identifier,
+    }: {
+      journeyId: string;
+      identifier: string;
+    }) => {
+      const { data, error } = await apiClient.POST(
+        "/api/v1/journeys/{journey_id}/assign-driver",
+        {
+          params: { path: { journey_id: journeyId } },
+          body: { driver_identifier: identifier },
+        }
+      );
+      if (error || !data) {
+        throw new Error("Driver user not found. Ask driver to sign in first.");
+      }
+      return data;
+    },
+    onSuccess: (journey) => {
+      setAssignNotice(
+        `Driver assigned to ${journey.origin_name} -> ${journey.destination_name}`
+      );
+      void queryClient.invalidateQueries({ queryKey: ["provider-journeys"] });
+    },
+  });
 
   const { data: journeys = [] } = useQuery({
     queryKey: ["provider-journeys"],
@@ -47,6 +80,17 @@ export function JourneysPage() {
       <h1 className="text-lg font-bold text-slate-900">
         My Pan-India Journeys ({journeys.length})
       </h1>
+
+      {assignNotice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
+          {assignNotice}
+        </div>
+      )}
+      {assignMutation.error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
+          {assignMutation.error.message}
+        </div>
+      )}
 
       {journeys.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-500">
@@ -99,6 +143,43 @@ export function JourneysPage() {
                     </button>
                   </div>
                 )}
+
+                <div className="mt-2.5 flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={driverInputs[j.id] ?? ""}
+                    onChange={(e) =>
+                      setDriverInputs((prev) => ({ ...prev, [j.id]: e.target.value }))
+                    }
+                    placeholder={
+                      j.driver_user_id
+                        ? "Driver assigned (enter email/phone to reassign)"
+                        : "Driver email or +91 phone"
+                    }
+                    className="min-h-10 flex-1 rounded-xl border border-slate-300 px-2.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={assignMutation.isPending}
+                    onClick={() => {
+                      const fallbackSelf = profile?.email ?? profile?.phone ?? "";
+                      const ident = (driverInputs[j.id] ?? "").trim() || fallbackSelf;
+                      if (ident) {
+                        assignMutation.mutate({ journeyId: j.id, identifier: ident });
+                      }
+                    }}
+                    className="flex min-h-10 items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  >
+                    <UserCheck className="h-3.5 w-3.5 text-blue-600" />
+                    <span>
+                      {(driverInputs[j.id] ?? "").trim()
+                        ? "Assign"
+                        : j.driver_user_id
+                          ? "Reassign Me"
+                          : "Assign Me"}
+                    </span>
+                  </button>
+                </div>
               </div>
             );
           })}

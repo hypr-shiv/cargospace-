@@ -5,6 +5,7 @@ from arq.connections import RedisSettings
 
 from app.core.config import settings
 from app.workers.hold_sweeper import expire_stale_holds
+from app.workers.lr_jobs import generate_lr_document_job
 
 
 async def heartbeat(ctx) -> str:
@@ -12,6 +13,6 @@ async def heartbeat(ctx) -> str:
 
 
 class WorkerSettings:
-    functions: ClassVar[list] = [heartbeat, expire_stale_holds]
+    functions: ClassVar[list] = [heartbeat, expire_stale_holds, generate_lr_document_job]
     cron_jobs: ClassVar[list] = [cron(expire_stale_holds, second={0, 30})]
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)

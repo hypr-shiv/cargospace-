@@ -63,6 +63,9 @@ class Journey(Base):
     asset_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("transport_assets.id", ondelete="CASCADE"), index=True
     )
+    driver_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id"), index=True, nullable=True
+    )
 
     origin_name: Mapped[str] = mapped_column(String(255), nullable=False)
     origin_lat: Mapped[float] = mapped_column(Float, nullable=False)

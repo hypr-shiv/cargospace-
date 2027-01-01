@@ -28,12 +28,18 @@ class JourneyCreate(BaseModel):
         return self
 
 
+class AssignDriverRequest(BaseModel):
+    driver_identifier: str | None = Field(default=None, min_length=3, max_length=255)
+    driver_user_id: uuid.UUID | None = None
+
+
 class JourneyRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     provider_id: uuid.UUID
     asset_id: uuid.UUID
+    driver_user_id: uuid.UUID | None = None
     origin_name: str
     origin_lat: float
     origin_lng: float

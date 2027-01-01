@@ -102,6 +102,56 @@ class ObjectStorage(Protocol):
         expires_seconds: int = 300,
     ) -> str: ...
 
+    async def put_bytes(
+        self,
+        object_key: str,
+        data: bytes,
+        content_type: str,
+    ) -> str: ...
+
+
+@dataclass(frozen=True)
+class GeneratedLrDocument:
+    object_key: str
+    qr_payload: str
+    pdf_bytes: bytes
+
+
+class ComplianceProvider(Protocol):
+    def generate_lr_pdf(
+        self,
+        *,
+        booking_id: str,
+        booking_code: str,
+        origin_name: str,
+        destination_name: str,
+        provider_name: str,
+        vehicle_registration: str,
+        cargo_category: str,
+        actual_weight_grams: int,
+        chargeable_weight_grams: int,
+        total_amount_paise: int,
+    ) -> GeneratedLrDocument: ...
+
+
+class NotificationSender(Protocol):
+    async def send_booking_alert(
+        self,
+        *,
+        recipient_contact: str,
+        booking_code: str,
+        title: str,
+        message: str,
+    ) -> None: ...
+
+    async def send_pod_otp(
+        self,
+        *,
+        recipient_contact: str,
+        booking_code: str,
+        otp_code: str,
+    ) -> None: ...
+
 
 class KYCVerifier(Protocol):
     async def submit_provider_kyc(

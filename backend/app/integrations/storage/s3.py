@@ -77,6 +77,24 @@ class S3ObjectStorage:
             expires_in_seconds=expires_seconds,
         )
 
+    def _put_bytes_sync(self, object_key: str, data: bytes, content_type: str) -> str:
+        self._ensure_bucket_sync()
+        self._client.put_object(
+            Bucket=self.bucket_name,
+            Key=object_key,
+            Body=data,
+            ContentType=content_type,
+        )
+        return object_key
+
+    async def put_bytes(
+        self,
+        object_key: str,
+        data: bytes,
+        content_type: str,
+    ) -> str:
+        return await asyncio.to_thread(self._put_bytes_sync, object_key, data, content_type)
+
     async def create_presigned_download(
         self,
         object_key: str,

@@ -11,6 +11,15 @@ class HoldCreateRequest(BaseModel):
     cargo_requirement_id: uuid.UUID
 
 
+class BookingLrResponse(BaseModel):
+    booking_id: uuid.UUID
+    booking_code: str
+    qr_payload: str
+    lr_object_key: str
+    download_url: str | None = None
+    pdf_path: str
+
+
 class BookingStatusHistoryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -35,5 +44,6 @@ class BookingRead(BaseModel):
     chargeable_weight_grams: int
     total_amount_paise: int
     hold_expires_at: datetime | None
+    lr_object_key: str | None = None
     created_at: datetime
     history: list[BookingStatusHistoryRead] = []

@@ -7,8 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.integrations.base import GeocodeResult, MapsProvider
 from app.modules.fleet.models import TransportAsset
+from app.modules.identity.models import User
 from app.modules.journeys.models import GeocodeCache, Journey
-from app.modules.journeys.schemas import JourneyCreate
+from app.modules.journeys.schemas import AssignDriverRequest, JourneyCreate
 from app.modules.providers.models import ProviderProfile, VerificationStatus
 
 
@@ -133,3 +134,55 @@ async def list_my_journeys(db: AsyncSession, user_id: uuid.UUID) -> list[Journey
         .order_by(Journey.departure_at.desc())
     )
     return list(result.all())
+
+
+async def assign_driver_to_journey(
+    db: AsyncSession,
+    provider_user_id: uuid.UUID,
+    journey_id: uuid.UUID,
+    payload: AssignDriverRequest,
+) -> Journey:
+    provider = await _get_approved_provider(db, provider_user_id)
+    journey = await db.scalar(
+        select(Journey).where(
+            Journey.id == journey_id,
+            Journey.provider_id == provider.id,
+        )
+    )
+    if journey is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Journey not found")
+
+    driver: User | None = None
+    if payload.driver_user_id is not None:
+        driver = await db.get(User, payload.driver_user_id)
+    elif payload.driver_identifier:
+        ident = payload.driver_identifier.strip()
+        if "@" in ident:
+            driver = await db.scalar(select(User).where(User.email == ident))
+        else:
+            digits = "".join(ch for ch in ident if ch.isdigit())
+            candidates = {ident}
+            if len(digits) == 10:
+                candidates.add(f"+91{digits}")
+            elif len(digits) == 12 and digits.startswith("91"):
+                candidates.add(f"+{digits}")
+            for phone in candidates:
+                driver = await db.scalar(select(User).where(User.phone == phone))
+                if driver is not None:
+                    break
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Provide driver_identifier (email or phone) or driver_user_id",
+        )
+
+    if driver is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Driver user account not found. Ask driver to sign in first.",
+        )
+
+    journey.driver_user_id = driver.id
+    await db.commit()
+    await db.refresh(journey)
+    return journey

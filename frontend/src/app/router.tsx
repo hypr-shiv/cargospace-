@@ -16,7 +16,11 @@ import { MobileShell } from "./layouts/MobileShell";
 import { AdminShell } from "./layouts/AdminShell";
 import { useAuth } from "@/features/auth/AuthContext";
 import { LoginPage } from "@/features/auth/LoginPage";
+import { DisputesQueuePage } from "@/features/admin/DisputesQueuePage";
 import { VerificationQueuePage } from "@/features/admin/VerificationQueuePage";
+import { DriverDeliverPage } from "@/features/driver/DriverDeliverPage";
+import { DriverManifestPage } from "@/features/driver/DriverManifestPage";
+import { DriverScanPage } from "@/features/driver/DriverScanPage";
 import { FleetPage } from "@/features/provider/FleetPage";
 import { JourneysPage } from "@/features/provider/JourneysPage";
 import { PublishCapacityPage } from "@/features/provider/PublishCapacityPage";
@@ -152,36 +156,9 @@ export function AppRouter() {
             </RoleGuard>
           }
         >
-          <Route
-            index
-            element={
-              <PhasePlaceholder
-                title="Assigned Journey Manifest"
-                phase="Coming in Phase 5"
-                description="Offline-cached loading plan and pickup/drop stops."
-              />
-            }
-          />
-          <Route
-            path="scan"
-            element={
-              <PhasePlaceholder
-                title="QR Pickup Verification"
-                phase="Coming in Phase 5"
-                description="Scan booking QR, enter scale weight, and capture loading photos."
-              />
-            }
-          />
-          <Route
-            path="deliver"
-            element={
-              <PhasePlaceholder
-                title="OTP Proof of Delivery"
-                phase="Coming in Phase 5"
-                description="Trigger recipient OTP and capture delivery photo."
-              />
-            }
-          />
+          <Route index element={<DriverManifestPage />} />
+          <Route path="scan" element={<DriverScanPage />} />
+          <Route path="deliver" element={<DriverDeliverPage />} />
         </Route>
 
         <Route
@@ -206,21 +183,12 @@ export function AppRouter() {
             element={
               <PhasePlaceholder
                 title="Booking & Payment Monitor"
-                phase="Coming in Phase 4"
-                description="Track active holds, webhooks, and escrow ledger entries."
+                phase="Active via Ledger & Disputes"
+                description="Track escrow holds and dispute resolutions from the Disputes tab."
               />
             }
           />
-          <Route
-            path="disputes"
-            element={
-              <PhasePlaceholder
-                title="Dispute Resolution"
-                phase="Coming in Phase 5"
-                description="Compare pickup vs. POD photos and authorize refunds."
-              />
-            }
-          />
+          <Route path="disputes" element={<DisputesQueuePage />} />
           <Route
             path="stats"
             element={
