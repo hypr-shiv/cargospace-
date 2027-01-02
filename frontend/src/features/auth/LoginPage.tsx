@@ -140,18 +140,20 @@ export function LoginPage() {
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between bg-slate-50 px-5 py-8">
       <div>
         <div className="mb-6 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm">
               <Truck className="h-6 w-6" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h1 className="text-xl font-bold tracking-tight text-slate-900">
                 {t("brand")}
               </h1>
               <p className="text-xs text-slate-500">{t("subtitle")}</p>
             </div>
           </div>
-          <LanguageSwitcher />
+          <div className="shrink-0">
+            <LanguageSwitcher />
+          </div>
         </div>
 
         {!isFirebaseConfigured && (

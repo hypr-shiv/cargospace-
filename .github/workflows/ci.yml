@@ -61,11 +61,27 @@ jobs:
         with:
           node-version: "22"
       - run: pip install -e "./backend[dev]"
-      - run: npm ci --prefix frontend && npm --prefix frontend install --no-save @playwright/test && npx --prefix frontend playwright install chromium
+      - run: npm ci --prefix frontend && npm --prefix frontend install --no-save @playwright/test && (cd frontend && npx playwright install --with-deps chromium)
       - name: Run 390x844 mobile E2E suite
         run: |
           (cd backend && DATABASE_URL="sqlite+aiosqlite:///./e2e.db" alembic upgrade head)
-          (cd backend && DATABASE_URL="sqlite+aiosqlite:///./e2e.db" uvicorn app.main:app --host 127.0.0.1 --port 8000) &
-          npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/healthz >/dev/null && curl -sf http://127.0.0.1:5173 >/dev/null && break; sleep 1; done
+          (cd backend && DATABASE_URL="sqlite+aiosqlite:///./e2e.db" uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/api.log 2>&1) &
+          API_PID=$!
+          (cd frontend && npm run dev -- --host 127.0.0.1 --port 5173 > /tmp/web.log 2>&1) &
+          WEB_PID=$!
+          trap 'kill $API_PID $WEB_PID 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 45); do
+            if curl -sf http://127.0.0.1:8000/healthz >/dev/null && curl -sf http://127.0.0.1:5173 >/dev/null; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "Servers failed to become ready"
+            cat /tmp/api.log || true
+            cat /tmp/web.log || true
+            exit 1
+          fi
           (cd frontend && npx playwright test)
