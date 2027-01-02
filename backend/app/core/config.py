@@ -1,5 +1,7 @@
+import json
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -68,10 +70,33 @@ class Settings(BaseSettings):
 
     FIREBASE_PROJECT_ID: str | None = None
     FIREBASE_CREDENTIALS_PATH: str | None = None
+    FIREBASE_CREDENTIALS_JSON: str | None = None
     ALLOW_DEV_ADMIN_LOGIN: bool = False
     ADMIN_EMAILS: list[str] = []
 
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def _normalize_async_database_url(cls, value: str) -> str:
+        if isinstance(value, str):
+            if value.startswith("postgres://"):
+                return "postgresql+asyncpg://" + value[len("postgres://") :]
+            if value.startswith("postgresql://"):
+                return "postgresql+asyncpg://" + value[len("postgresql://") :]
+        return value
+
+    @field_validator("ADMIN_EMAILS", "CORS_ORIGINS", mode="before")
+    @classmethod
+    def _parse_string_list(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if stripped.startswith("["):
+                return json.loads(stripped)
+            return [item.strip() for item in stripped.split(",") if item.strip()]
+        return value
 
 
 @lru_cache

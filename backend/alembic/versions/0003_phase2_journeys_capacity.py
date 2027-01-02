@@ -18,6 +18,8 @@ depends_on = None
 def upgrade() -> None:
     bind = op.get_bind()
     is_pg = bind.dialect.name == "postgresql"
+    if is_pg:
+        op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
 
     op.create_table(
         "geocode_cache",

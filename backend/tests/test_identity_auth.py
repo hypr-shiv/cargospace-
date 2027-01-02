@@ -130,3 +130,19 @@ async def test_missing_token_returns_401(api_client):
     client, _ = api_client
     res = await client.get("/api/v1/users/me")
     assert res.status_code == 401
+
+
+def test_render_database_url_and_csv_cors_normalization():
+    from app.core.config import Settings
+
+    cfg = Settings(
+        DATABASE_URL="postgres://user:pass@dpg-123.singapore-postgres.render.com/cargoshare",
+        CORS_ORIGINS="https://cargoshare-web.onrender.com, https://cargoshare.in",
+        ADMIN_EMAILS="admin1@cargoshare.in,admin2@cargoshare.in",
+    )
+    assert cfg.DATABASE_URL.startswith("postgresql+asyncpg://user:pass@")
+    assert cfg.CORS_ORIGINS == [
+        "https://cargoshare-web.onrender.com",
+        "https://cargoshare.in",
+    ]
+    assert cfg.ADMIN_EMAILS == ["admin1@cargoshare.in", "admin2@cargoshare.in"]

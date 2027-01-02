@@ -1,4 +1,5 @@
 import asyncio
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
@@ -27,6 +28,10 @@ class FirebaseClaims:
 
 def init_firebase_app() -> None:
     if firebase_admin._apps:
+        return
+    if settings.FIREBASE_CREDENTIALS_JSON:
+        cred = credentials.Certificate(json.loads(settings.FIREBASE_CREDENTIALS_JSON))
+        firebase_admin.initialize_app(cred)
         return
     cred_path = settings.FIREBASE_CREDENTIALS_PATH
     if cred_path and Path(cred_path).is_file():

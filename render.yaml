@@ -1,0 +1,115 @@
+databases:
+  - name: cargoshare-db
+    databaseName: cargoshare
+    user: cargoshare
+    plan: basic-256mb
+    region: singapore
+
+services:
+  - type: keyvalue
+    name: cargoshare-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+
+  - type: web
+    name: cargoshare-api
+    runtime: docker
+    region: singapore
+    plan: starter
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /healthz
+    dockerCommand: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cargoshare-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: cargoshare-redis
+          property: connectionString
+      - key: STORAGE_PROVIDER
+        value: local
+      - key: LOCAL_STORAGE_DIR
+        value: /tmp/cargoshare_storage
+      - key: MAPS_PROVIDER
+        value: osrm
+      - key: KYC_PROVIDER
+        value: manual
+      - key: PAYMENT_PROVIDER
+        value: razorpay
+      - key: SETTLEMENT_PROVIDER
+        value: razorpay_route
+      - key: NOTIFICATION_PROVIDER
+        value: console
+      - key: EWAY_BILL_PROVIDER
+        value: stub
+      - key: INSURANCE_PROVIDER
+        value: declared_only
+      - key: FIREBASE_PROJECT_ID
+        value: cargospace-ba534
+      - key: FIREBASE_CREDENTIALS_JSON
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: LOCAL_API_BASE_URL
+        sync: false
+
+  - type: worker
+    name: cargoshare-worker
+    runtime: docker
+    region: singapore
+    plan: starter
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: arq app.workers.main.WorkerSettings
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cargoshare-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: cargoshare-redis
+          property: connectionString
+      - key: STORAGE_PROVIDER
+        value: local
+      - key: LOCAL_STORAGE_DIR
+        value: /tmp/cargoshare_storage
+      - key: PAYMENT_PROVIDER
+        value: razorpay
+      - key: FIREBASE_PROJECT_ID
+        value: cargospace-ba534
+      - key: FIREBASE_CREDENTIALS_JSON
+        sync: false
+
+  - type: web
+    name: cargoshare-web
+    runtime: docker
+    region: singapore
+    plan: starter
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    envVars:
+      - key: PORT
+        value: "80"
+      - key: VITE_API_BASE_URL
+        sync: false
+      - key: VITE_FIREBASE_API_KEY
+        value: AIzaSyAYapaFrkzLwJwySsYLRwm2Z1x1_kzGJdQ
+      - key: VITE_FIREBASE_AUTH_DOMAIN
+        value: cargospace-ba534.firebaseapp.com
+      - key: VITE_FIREBASE_PROJECT_ID
+        value: cargospace-ba534
+      - key: VITE_FIREBASE_APP_ID
+        value: 1:297413639907:web:434a59c4b4282e0cd14fd6
