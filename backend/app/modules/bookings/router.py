@@ -7,17 +7,38 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user, require_roles
-from app.integrations.base import ComplianceProvider, ObjectStorage
-from app.integrations.factory import get_compliance_provider, get_object_storage
+from app.integrations.base import (
+    ComplianceProvider,
+    EwayBillProvider,
+    InsuranceProvider,
+    ObjectStorage,
+)
+from app.integrations.factory import (
+    get_compliance_provider,
+    get_eway_bill_provider,
+    get_insurance_provider,
+    get_object_storage,
+)
 from app.modules.bookings.models import BookingStatus
-from app.modules.bookings.schemas import BookingLrResponse, BookingRead, HoldCreateRequest
+from app.modules.bookings.schemas import (
+    BookingLrResponse,
+    BookingRead,
+    EwayBillValidateRequest,
+    EwayBillValidateResponse,
+    HoldCreateRequest,
+    InsuranceQuoteRequest,
+    InsuranceQuoteResponse,
+)
 from app.modules.bookings.service import (
     cancel_booking_hold,
     create_capacity_hold,
     get_authorized_booking,
     list_user_bookings,
 )
+from app.modules.capacity.models import CapacityListing
+from app.modules.cargo.models import CargoRequirement
 from app.modules.identity.models import User
+from app.modules.journeys.models import Journey
 from app.workers.lr_jobs import build_booking_lr_document, generate_and_store_booking_lr
 
 router = APIRouter(prefix="/bookings", tags=["Bookings & Holds"])
@@ -128,4 +149,55 @@ async def download_booking_lr_pdf(
         content=doc.pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="lr-{booking.booking_code}.pdf"'},
+    )
+
+
+@router.post("/{booking_id}/eway-bill/validate", response_model=EwayBillValidateResponse)
+async def validate_booking_eway_bill(
+    booking_id: uuid.UUID,
+    payload: EwayBillValidateRequest,
+    user: Annotated[User, Depends(require_roles("TRADER", "PROVIDER", "ADMIN"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    eway_provider: Annotated[EwayBillProvider, Depends(get_eway_bill_provider)],
+) -> EwayBillValidateResponse:
+    booking = await get_authorized_booking(db, user.id, user.role, booking_id)
+    listing = await db.get(CapacityListing, booking.listing_id)
+    journey = await db.get(Journey, listing.journey_id) if listing else None
+    result = await eway_provider.validate_eway_bill(
+        declared_value_paise=payload.declared_value_paise,
+        eway_bill_number=payload.eway_bill_number,
+        origin_name=journey.origin_name if journey else "Origin",
+        destination_name=journey.destination_name if journey else "Destination",
+    )
+    return EwayBillValidateResponse(
+        booking_id=booking.id,
+        required=result.required,
+        valid=result.valid,
+        eway_bill_number=result.eway_bill_number,
+        message=result.message,
+    )
+
+
+@router.post("/{booking_id}/insurance-quote", response_model=InsuranceQuoteResponse)
+async def get_booking_insurance_quote(
+    booking_id: uuid.UUID,
+    payload: InsuranceQuoteRequest,
+    user: Annotated[User, Depends(require_roles("TRADER", "PROVIDER", "ADMIN"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    insurance_provider: Annotated[InsuranceProvider, Depends(get_insurance_provider)],
+) -> InsuranceQuoteResponse:
+    booking = await get_authorized_booking(db, user.id, user.role, booking_id)
+    cargo = await db.get(CargoRequirement, booking.cargo_requirement_id)
+    quote = await insurance_provider.quote_coverage(
+        booking_code=booking.booking_code,
+        declared_value_paise=payload.declared_value_paise,
+        cargo_category=cargo.category if cargo else "GENERAL",
+    )
+    return InsuranceQuoteResponse(
+        booking_id=booking.id,
+        provider_name=quote.provider_name,
+        declared_value_paise=quote.declared_value_paise,
+        premium_paise=quote.premium_paise,
+        coverage_paise=quote.coverage_paise,
+        policy_reference=quote.policy_reference,
     )

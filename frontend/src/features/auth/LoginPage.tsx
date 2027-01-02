@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { ConfirmationResult } from "firebase/auth";
-import { Package, Phone, ShieldAlert, Truck, UserCheck } from "lucide-react";
+import { Package, Phone, ShieldAlert, ShieldCheck, Truck, UserCheck } from "lucide-react";
 import { Drawer } from "vaul";
 import { useAuth } from "./AuthContext";
 import {
@@ -9,9 +9,10 @@ import {
   sendPhoneOtp,
   signInWithGoogle,
 } from "@/shared/lib/firebase";
+import { LanguageSwitcher, useI18n } from "@/shared/lib/i18n";
 import type { components } from "@/shared/api/schema";
 
-type RoleOption = Exclude<components["schemas"]["UserRole"], "ADMIN">;
+type RoleOption = components["schemas"]["UserRole"];
 
 const ROLE_CARDS: {
   role: RoleOption;
@@ -37,6 +38,12 @@ const ROLE_CARDS: {
     subtitle: "QR pickup verify, milestones & OTP POD",
     icon: UserCheck,
   },
+  {
+    role: "ADMIN",
+    title: "Admin / Operations",
+    subtitle: "Approve provider KYC, disputes & T+1 payouts",
+    icon: ShieldCheck,
+  },
 ];
 
 function roleHome(role: components["schemas"]["UserRole"]): string {
@@ -54,9 +61,12 @@ function roleHome(role: components["schemas"]["UserRole"]): string {
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { firebaseUser, syncWithBackend } = useAuth();
+  const { firebaseUser, profile, syncWithBackend, signOut } = useAuth();
+  const { t } = useI18n();
 
-  const [selectedRole, setSelectedRole] = useState<RoleOption>("TRADER");
+  const [selectedRole, setSelectedRole] = useState<RoleOption>(
+    profile?.role ?? "TRADER"
+  );
   const [phoneDigits, setPhoneDigits] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [fullName, setFullName] = useState("");
@@ -129,18 +139,19 @@ export function LoginPage() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between bg-slate-50 px-5 py-8">
       <div>
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm">
-            <Truck className="h-6 w-6" />
+        <div className="mb-6 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm">
+              <Truck className="h-6 w-6" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">
+                {t("brand")}
+              </h1>
+              <p className="text-xs text-slate-500">{t("subtitle")}</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">
-              CargoShare
-            </h1>
-            <p className="text-xs text-slate-500">
-              Pan-India Smart Freight Capacity Marketplace
-            </p>
-          </div>
+          <LanguageSwitcher />
         </div>
 
         {!isFirebaseConfigured && (
@@ -154,7 +165,7 @@ export function LoginPage() {
         )}
 
         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          I am signing in as
+          {t("signingInAs")}
         </p>
         <div className="mb-5 grid grid-cols-1 gap-2">
           {ROLE_CARDS.map(({ role, title, subtitle, icon: Icon }) => {
@@ -185,6 +196,37 @@ export function LoginPage() {
             );
           })}
         </div>
+
+        {firebaseUser && (
+          <div className="mb-4 space-y-2.5 rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-blue-700">
+                  Signed in account
+                </p>
+                <p className="truncate text-sm font-semibold text-slate-900">
+                  {firebaseUser.email ?? firebaseUser.phoneNumber}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                disabled={busy}
+                className="shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Sign out
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={handleQuickContinue}
+              disabled={busy}
+              className="flex min-h-11 w-full items-center justify-center rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {busy ? "Switching section..." : `Open ${selectedRoleLabel}`}
+            </button>
+          </div>
+        )}
 
         {!confirmation ? (
           <form onSubmit={handleSendOtp} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
@@ -234,20 +276,8 @@ export function LoginPage() {
               disabled={busy}
               className="flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
             >
-              Continue with Google
+              Continue with Google ({selectedRoleLabel})
             </button>
-
-            {firebaseUser && (
-              <button
-                type="button"
-                onClick={handleQuickContinue}
-                disabled={busy}
-                className="flex min-h-11 w-full items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
-              >
-                Continue signed in ({firebaseUser.email ?? firebaseUser.phoneNumber}) as{" "}
-                {selectedRoleLabel}
-              </button>
-            )}
           </form>
         ) : (
           <form onSubmit={handleVerifyOtp} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">

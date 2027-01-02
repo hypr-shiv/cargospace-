@@ -10,6 +10,10 @@ class PaymentOrderCreate(BaseModel):
     booking_id: uuid.UUID
 
 
+class SandboxConfirmRequest(BaseModel):
+    booking_id: uuid.UUID
+
+
 class PaymentOrderRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

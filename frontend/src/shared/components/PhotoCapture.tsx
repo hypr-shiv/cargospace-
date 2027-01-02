@@ -3,6 +3,7 @@ import imageCompression from "browser-image-compression";
 import { Camera, CheckCircle2, Loader2 } from "lucide-react";
 import { apiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { extractApiError } from "@/shared/lib/errors";
 
 type ProviderDocType = components["schemas"]["ProviderDocType"];
 type AllowedContentType =
@@ -14,12 +15,14 @@ interface PhotoCaptureProps {
   onUploaded: () => void;
 }
 
-function resolveContentType(file: File): AllowedContentType {
+function resolveContentType(file: File, originalName: string): AllowedContentType {
   if (
-    file.type === "image/png" ||
-    file.type === "image/webp" ||
-    file.type === "application/pdf"
+    file.type === "application/pdf" ||
+    originalName.toLowerCase().endsWith(".pdf")
   ) {
+    return "application/pdf";
+  }
+  if (file.type === "image/png" || file.type === "image/webp") {
     return file.type;
   }
   return "image/jpeg";
@@ -46,7 +49,7 @@ export function PhotoCapture({ docType, label, onUploaded }: PhotoCaptureProps) 
         });
       }
 
-      const contentType = resolveContentType(uploadBlob);
+      const contentType = resolveContentType(uploadBlob, file.name);
       const { data, error: presignError } = await apiClient.POST(
         "/api/v1/providers/documents/presign",
         {
@@ -59,7 +62,12 @@ export function PhotoCapture({ docType, label, onUploaded }: PhotoCaptureProps) 
       );
 
       if (presignError || !data) {
-        throw new Error("Could not generate upload URL. Save KYC profile first.");
+        throw new Error(
+          extractApiError(
+            presignError,
+            "Could not generate upload URL. Save KYC profile first."
+          )
+        );
       }
 
       const putRes = await fetch(data.upload_url, {
@@ -99,11 +107,10 @@ export function PhotoCapture({ docType, label, onUploaded }: PhotoCaptureProps) 
           ) : (
             <Camera className="h-4 w-4" />
           )}
-          <span>{busy ? "Uploading..." : done ? "Uploaded" : "Capture"}</span>
+          <span>{busy ? "Uploading..." : done ? "Uploaded" : "Upload / Camera"}</span>
           <input
             type="file"
-            accept="image/*,application/pdf"
-            capture="environment"
+            accept="image/*,application/pdf,.pdf"
             disabled={busy}
             onChange={handleFileChange}
             className="hidden"

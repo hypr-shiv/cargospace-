@@ -2,15 +2,22 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_roles
-from app.integrations.base import NotificationSender, ObjectStorage, PaymentGateway
+from app.integrations.base import (
+    NotificationSender,
+    ObjectStorage,
+    PaymentGateway,
+    PayoutGateway,
+)
 from app.integrations.factory import (
     get_notification_sender,
     get_object_storage,
     get_payment_gateway,
+    get_payout_gateway,
 )
 from app.modules.admin_trust.schemas import (
     DisputeCreateRequest,
@@ -19,6 +26,7 @@ from app.modules.admin_trust.schemas import (
     ProviderDecisionRequest,
     ReviewCreateRequest,
     ReviewRead,
+    SettlementRecordRead,
 )
 from app.modules.admin_trust.service import (
     create_booking_dispute,
@@ -31,8 +39,10 @@ from app.modules.admin_trust.service import (
     resolve_dispute,
 )
 from app.modules.identity.models import User
+from app.modules.payments.models import SettlementRecord
 from app.modules.providers.schemas import ProviderProfileRead
 from app.modules.providers.service import serialize_provider_profile
+from app.workers.settlement_jobs import release_due_settlements
 
 router = APIRouter(prefix="/admin", tags=["Admin Trust"])
 trust_router = APIRouter(tags=["Reviews & Disputes"])
@@ -81,6 +91,29 @@ async def submit_dispute_resolution(
 ) -> DisputeRead:
     dispute = await resolve_dispute(db, admin_user, dispute_id, payload, gateway, notifications)
     return DisputeRead.model_validate(dispute)
+
+
+@router.get("/settlements", response_model=list[SettlementRecordRead])
+async def list_settlement_records(
+    _: Annotated[User, Depends(require_roles("ADMIN"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[SettlementRecordRead]:
+    rows = (
+        await db.scalars(
+            select(SettlementRecord).order_by(SettlementRecord.created_at.desc())
+        )
+    ).all()
+    return [SettlementRecordRead.model_validate(r) for r in rows]
+
+
+@router.post("/settlements/process-due", response_model=list[SettlementRecordRead])
+async def process_due_settlements(
+    _: Annotated[User, Depends(require_roles("ADMIN"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    payout_gateway: Annotated[PayoutGateway, Depends(get_payout_gateway)],
+) -> list[SettlementRecordRead]:
+    released = await release_due_settlements(db, payout_gateway)
+    return [SettlementRecordRead.model_validate(r) for r in released]
 
 
 @trust_router.post(

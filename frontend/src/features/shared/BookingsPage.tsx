@@ -15,6 +15,7 @@ import { Drawer } from "vaul";
 import { useAuth } from "@/features/auth/AuthContext";
 import { apiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { BookingCompliancePanel } from "@/shared/components/BookingCompliancePanel";
 import { ChatThread } from "@/shared/components/ChatThread";
 import { HoldCountdown } from "@/shared/components/HoldCountdown";
 import { getFirebaseAuth } from "@/shared/lib/firebase";
@@ -73,11 +74,12 @@ export function BookingsPage() {
     enabled: Boolean(trackBooking),
     queryFn: async () => {
       if (!trackBooking) return null;
-      const { data } = await apiClient.GET(
+      const { data, error } = await apiClient.GET(
         "/api/v1/shipments/{booking_id}/tracking",
         { params: { path: { booking_id: trackBooking.id } } }
       );
-      return data ?? null;
+      if (error || !data || !Array.isArray(data.milestones)) return null;
+      return data;
     },
   });
 
@@ -104,6 +106,22 @@ export function BookingsPage() {
     onSuccess: (order) => {
       setOrderNotice(
         `Order ${order.gateway_order_id} ready (${order.gateway_provider} · ${paiseToInr(order.amount_paise)})`
+      );
+      void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
+    },
+  });
+
+  const sandboxPayMutation = useMutation({
+    mutationFn: async (bookingId: string) => {
+      const { data, error } = await apiClient.POST("/api/v1/payments/sandbox/confirm", {
+        body: { booking_id: bookingId },
+      });
+      if (error || !data) throw new Error("Failed to confirm sandbox payment");
+      return data;
+    },
+    onSuccess: (ack) => {
+      setOrderNotice(
+        `Booking ${ack.booking_status ?? "CONFIRMED"}! Track & Digital LR QR unlocked.`
       );
       void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
     },
@@ -254,8 +272,18 @@ export function BookingsPage() {
                         className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-xs font-semibold text-white"
                       >
                         <CreditCard className="h-4 w-4" />
-                        <span>Pay Now</span>
+                        <span>{b.status === "PAYMENT_PENDING" ? "New Order" : "Pay Now"}</span>
                       </button>
+                      {b.status === "PAYMENT_PENDING" && (
+                        <button
+                          type="button"
+                          disabled={sandboxPayMutation.isPending}
+                          onClick={() => sandboxPayMutation.mutate(b.id)}
+                          className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white"
+                        >
+                          <span>Confirm Sandbox Pay</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={cancelMutation.isPending}
@@ -404,6 +432,8 @@ export function BookingsPage() {
                   </div>
                 )}
 
+                {isTrader && <BookingCompliancePanel bookingId={trackBooking.id} />}
+
                 {tracking && (
                   <div className="space-y-2.5 text-xs">
                     <div className="flex items-center justify-between rounded-xl bg-blue-50 px-3 py-2 font-semibold text-blue-900">
@@ -431,12 +461,12 @@ export function BookingsPage() {
 
                     <div className="space-y-1.5">
                       <p className="font-bold text-slate-700">Shipment Milestones</p>
-                      {tracking.milestones.length === 0 ? (
+                      {(tracking.milestones ?? []).length === 0 ? (
                         <p className="text-slate-500">
                           Awaiting driver QR pickup scan.
                         </p>
                       ) : (
-                        tracking.milestones.map((ms) => (
+                        (tracking.milestones ?? []).map((ms) => (
                           <div
                             key={ms.id}
                             className="rounded-xl border border-slate-200 px-3 py-2"

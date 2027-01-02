@@ -3,12 +3,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { onAuthStateChanged, type User as FirebaseUser } from "firebase/auth";
 import { apiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { extractApiError } from "@/shared/lib/errors";
 import { getFirebaseAuth, signOutFirebase } from "@/shared/lib/firebase";
 
 type UserRead = components["schemas"]["UserRead"];
@@ -29,9 +32,11 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [profile, setProfile] = useState<UserRead | null>(null);
   const [loading, setLoading] = useState(true);
+  const syncSeqRef = useRef(0);
 
   const syncWithBackend = useCallback(
     async (
@@ -39,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       fullName?: string,
       switchRole = false
     ) => {
+      syncSeqRef.current += 1;
       const { data, error } = await apiClient.POST("/api/v1/auth/sync", {
         body: {
           requested_role: requestedRole,
@@ -47,12 +53,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
       });
       if (error || !data) {
-        throw new Error("Failed to sync user profile with CargoShare server");
+        throw new Error(
+          extractApiError(error, "Failed to sync user profile with CargoShare server")
+        );
+      }
+      if (switchRole) {
+        queryClient.clear();
       }
       setProfile(data.user);
       return data.user;
     },
-    []
+    [queryClient]
   );
 
   useEffect(() => {
@@ -64,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
+      const seq = ++syncSeqRef.current;
       if (!user) {
         setProfile(null);
         setLoading(false);
@@ -71,13 +83,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       try {
         const { data } = await apiClient.GET("/api/v1/users/me");
-        if (data) {
+        if (seq === syncSeqRef.current && data) {
           setProfile(data);
         }
       } catch {
-        setProfile(null);
+        if (seq === syncSeqRef.current) {
+          setProfile(null);
+        }
       } finally {
-        setLoading(false);
+        if (seq === syncSeqRef.current) {
+          setLoading(false);
+        }
       }
     });
 
@@ -85,9 +101,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    syncSeqRef.current += 1;
     await signOutFirebase();
+    queryClient.clear();
     setProfile(null);
-  }, []);
+  }, [queryClient]);
 
   return (
     <AuthContext.Provider

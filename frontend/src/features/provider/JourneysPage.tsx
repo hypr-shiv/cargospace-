@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, Route, UserCheck } from "lucide-react";
+import { LayoutGrid, Plus, Route, UserCheck } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Drawer } from "vaul";
 import { useAuth } from "@/features/auth/AuthContext";
 import { apiClient } from "@/shared/api/client";
@@ -93,9 +94,18 @@ export function JourneysPage() {
       )}
 
       {journeys.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-500">
-          No journeys published yet. Use the Publish tab to create a highway
-          route and publish unused space.
+        <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-500">
+          <p>
+            No journeys published yet. Use the Publish tab to create a highway
+            route and publish unused space.
+          </p>
+          <Link
+            to="/provider/publish"
+            className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-blue-600 px-3 font-semibold text-white"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Publish Journey &amp; Space</span>
+          </Link>
         </div>
       ) : (
         <div className="space-y-3">

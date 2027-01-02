@@ -161,3 +161,61 @@ class KYCVerifier(Protocol):
         pan_number: str,
         gstin: str | None,
     ) -> KYCSubmissionResult: ...
+
+
+@dataclass(frozen=True)
+class PayoutTransferResult:
+    provider_name: str
+    transfer_reference: str
+    status: str
+
+
+class PayoutGateway(Protocol):
+    provider_name: str
+
+    async def release_payout(
+        self,
+        *,
+        settlement_id: str,
+        provider_id: str,
+        amount_paise: int,
+        booking_code: str,
+    ) -> PayoutTransferResult: ...
+
+
+@dataclass(frozen=True)
+class EwayBillCheckResult:
+    required: bool
+    valid: bool
+    eway_bill_number: str | None
+    message: str
+
+
+class EwayBillProvider(Protocol):
+    async def validate_eway_bill(
+        self,
+        *,
+        declared_value_paise: int,
+        eway_bill_number: str | None,
+        origin_name: str,
+        destination_name: str,
+    ) -> EwayBillCheckResult: ...
+
+
+@dataclass(frozen=True)
+class InsuranceQuoteResult:
+    provider_name: str
+    declared_value_paise: int
+    premium_paise: int
+    coverage_paise: int
+    policy_reference: str | None = None
+
+
+class InsuranceProvider(Protocol):
+    async def quote_coverage(
+        self,
+        *,
+        booking_code: str,
+        declared_value_paise: int,
+        cargo_category: str,
+    ) -> InsuranceQuoteResult: ...

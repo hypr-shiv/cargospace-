@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   CreditCard,
   Filter,
@@ -13,6 +13,7 @@ import {
 import { Drawer } from "vaul";
 import { apiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { BookingCompliancePanel } from "@/shared/components/BookingCompliancePanel";
 import { HoldCountdown } from "@/shared/components/HoldCountdown";
 import {
   TruckFloorMap,
@@ -29,6 +30,7 @@ type BookingRead = components["schemas"]["BookingRead"];
 type PaymentOrderRead = components["schemas"]["PaymentOrderRead"];
 
 export function SearchCapacityPage() {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialCargoId = searchParams.get("cargoId") ?? "";
 
@@ -121,6 +123,34 @@ export function SearchCapacityPage() {
     },
   });
 
+  const navigateToBookings = () => {
+    navigate("/trader/bookings");
+  };
+
+  const sandboxConfirmMutation = useMutation({
+    mutationFn: async (bookingId: string) => {
+      const { data, error } = await apiClient.POST("/api/v1/payments/sandbox/confirm", {
+        body: { booking_id: bookingId },
+      });
+      if (error || !data) throw new Error("Sandbox payment confirmation failed");
+      return data;
+    },
+    onSuccess: (ack) => {
+      setActiveHold((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: (ack.booking_status as BookingRead["status"]) ?? "CONFIRMED",
+            }
+          : null
+      );
+      if (activeCargoId) searchMutation.mutate(activeCargoId);
+    },
+    onError: (err) => {
+      setCheckoutError(err instanceof Error ? err.message : "Sandbox confirm failed");
+    },
+  });
+
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -182,6 +212,40 @@ export function SearchCapacityPage() {
       </div>
 
       {/* Stacked Mobile Result Cards */}
+      {checkoutError && !activeHold && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
+          {checkoutError}
+        </div>
+      )}
+
+      {searchMutation.error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
+          {searchMutation.error.message}
+        </div>
+      )}
+
+      {activeCargoId &&
+        !searchMutation.isPending &&
+        !searchMutation.error &&
+        matches.length === 0 && (
+          <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600 shadow-sm">
+            <p className="text-sm font-bold text-slate-900">
+              No matching trucks published yet
+            </p>
+            <p>
+              The <strong>Reserve &amp; Pay</strong> booking button appears on
+              verified provider truck listings matching your route within{" "}
+              <strong>{radiusKm} km</strong>. Right now no approved provider has
+              published open space for this corridor.
+            </p>
+            <p className="text-[11px] text-slate-500">
+              To test end-to-end: sign in as <strong>Logistics Provider</strong> →
+              add KYC &amp; truck → approve in Admin → create Journey &amp;{" "}
+              <strong>Publish</strong> capacity → return here to book.
+            </p>
+          </div>
+        )}
+
       <div className="space-y-3">
         {matches.map((m) => (
           <div
@@ -407,6 +471,8 @@ export function SearchCapacityPage() {
                   </div>
                 </div>
 
+                <BookingCompliancePanel bookingId={activeHold.id} />
+
                 {checkoutError && (
                   <p className="rounded-xl bg-red-50 p-2.5 text-xs text-red-700">
                     {checkoutError}
@@ -414,13 +480,33 @@ export function SearchCapacityPage() {
                 )}
 
                 {paymentOrder ? (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                  <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
                     <p className="font-bold">
                       Gateway Order Created ({paymentOrder.gateway_provider})
                     </p>
-                    <p className="mt-0.5 font-mono text-[11px]">
+                    <p className="font-mono text-[11px]">
                       Order ID: {paymentOrder.gateway_order_id}
                     </p>
+                    {activeHold.status === "CONFIRMED" ? (
+                      <button
+                        type="button"
+                        onClick={navigateToBookings}
+                        className="min-h-10 w-full rounded-xl bg-emerald-700 text-xs font-semibold text-white"
+                      >
+                        Booking Confirmed! Open My Bookings &amp; LR QR
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={sandboxConfirmMutation.isPending}
+                        onClick={() => sandboxConfirmMutation.mutate(activeHold.id)}
+                        className="min-h-10 w-full rounded-xl bg-slate-900 text-xs font-semibold text-amber-300"
+                      >
+                        {sandboxConfirmMutation.isPending
+                          ? "Confirming Sandbox Payment..."
+                          : "Simulate Sandbox Payment Success (Dev)"}
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <button

@@ -1,10 +1,14 @@
+import hashlib
+import hmac
+import json
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user, require_roles
 from app.integrations.base import (
@@ -21,11 +25,12 @@ from app.integrations.factory import (
 )
 from app.modules.bookings.service import get_authorized_booking
 from app.modules.identity.models import User
-from app.modules.payments.models import PaymentLedger
+from app.modules.payments.models import PaymentLedger, PaymentOrder
 from app.modules.payments.schemas import (
     PaymentLedgerRead,
     PaymentOrderCreate,
     PaymentOrderRead,
+    SandboxConfirmRequest,
     WebhookAckResponse,
 )
 from app.modules.payments.service import (
@@ -88,3 +93,61 @@ async def get_booking_ledger(
         )
     ).all()
     return [PaymentLedgerRead.model_validate(item) for item in rows]
+
+
+@router.post("/sandbox/confirm", response_model=WebhookAckResponse)
+async def confirm_sandbox_payment(
+    payload: SandboxConfirmRequest,
+    user: Annotated[User, Depends(require_roles("TRADER"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    gateway: Annotated[PaymentGateway, Depends(get_payment_gateway)],
+    compliance: Annotated[ComplianceProvider, Depends(get_compliance_provider)],
+    storage: Annotated[ObjectStorage, Depends(get_object_storage)],
+    notifications: Annotated[NotificationSender, Depends(get_notification_sender)],
+) -> WebhookAckResponse:
+    """Development-only helper to simulate a signed gateway payment.captured webhook."""
+    if settings.APP_ENV == "production":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    booking = await get_authorized_booking(db, user.id, "TRADER", payload.booking_id)
+    order = await db.scalar(
+        select(PaymentOrder)
+        .where(PaymentOrder.booking_id == booking.id)
+        .order_by(PaymentOrder.created_at.desc())
+    )
+    if order is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Create a payment order first",
+        )
+
+    wh_body = json.dumps(
+        {
+            "event_id": f"evt_sandbox_{uuid.uuid4().hex[:12]}",
+            "event": "payment.captured",
+            "payload": {
+                "payment": {
+                    "entity": {
+                        "id": f"pay_sandbox_{uuid.uuid4().hex[:10]}",
+                        "order_id": order.gateway_order_id,
+                        "amount": order.amount_paise,
+                    }
+                }
+            },
+        }
+    ).encode()
+    secret = getattr(gateway, "webhook_secret", None) or (
+        settings.CASHFREE_WEBHOOK_SECRET
+        if gateway.provider_name == "cashfree"
+        else settings.RAZORPAY_WEBHOOK_SECRET
+    )
+    sig = hmac.new(secret.encode(), wh_body, hashlib.sha256).hexdigest()
+    return await process_payment_webhook(
+        db,
+        wh_body,
+        sig,
+        gateway,
+        compliance=compliance,
+        storage=storage,
+        notifications=notifications,
+    )

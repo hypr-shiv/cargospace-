@@ -20,6 +20,32 @@ class BookingLrResponse(BaseModel):
     pdf_path: str
 
 
+class EwayBillValidateRequest(BaseModel):
+    declared_value_paise: int
+    eway_bill_number: str | None = None
+
+
+class EwayBillValidateResponse(BaseModel):
+    booking_id: uuid.UUID
+    required: bool
+    valid: bool
+    eway_bill_number: str | None
+    message: str
+
+
+class InsuranceQuoteRequest(BaseModel):
+    declared_value_paise: int
+
+
+class InsuranceQuoteResponse(BaseModel):
+    booking_id: uuid.UUID
+    provider_name: str
+    declared_value_paise: int
+    premium_paise: int
+    coverage_paise: int
+    policy_reference: str | None = None
+
+
 class BookingStatusHistoryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

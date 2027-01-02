@@ -424,6 +424,14 @@ export interface components {
     PaymentOrderCreate: {
       booking_id: string;
     };
+    SandboxConfirmRequest: {
+      booking_id: string;
+    };
+    WebhookAckResponse: {
+      status: string;
+      booking_id?: string | null;
+      booking_status?: string | null;
+    };
     PaymentOrderRead: {
       id: string;
       booking_id: string;
@@ -658,6 +666,41 @@ export interface components {
       created_at: string;
       resolved_at: string | null;
     };
+    EwayBillValidateRequest: {
+      declared_value_paise: number;
+      eway_bill_number?: string | null;
+    };
+    EwayBillValidateResponse: {
+      booking_id: string;
+      required: boolean;
+      valid: boolean;
+      eway_bill_number: string | null;
+      message: string;
+    };
+    InsuranceQuoteRequest: {
+      declared_value_paise: number;
+    };
+    InsuranceQuoteResponse: {
+      booking_id: string;
+      provider_name: string;
+      declared_value_paise: number;
+      premium_paise: number;
+      coverage_paise: number;
+      policy_reference: string | null;
+    };
+    SettlementRecordRead: {
+      id: string;
+      booking_id: string;
+      provider_id: string;
+      gross_amount_paise: number;
+      platform_fee_paise: number;
+      net_payout_paise: number;
+      status: string;
+      scheduled_for: string;
+      released_at: string | null;
+      payout_reference: string | null;
+      created_at: string;
+    };
   };
 }
 
@@ -876,6 +919,16 @@ export interface paths {
       };
     };
   };
+  "/api/v1/payments/sandbox/confirm": {
+    post: {
+      requestBody: {
+        content: { "application/json": components["schemas"]["SandboxConfirmRequest"] };
+      };
+      responses: {
+        200: { content: { "application/json": components["schemas"]["WebhookAckResponse"] } };
+      };
+    };
+  };
   "/api/v1/payments/bookings/{booking_id}/ledger": {
     get: {
       parameters: {
@@ -1080,6 +1133,46 @@ export interface paths {
       };
       responses: {
         200: { content: { "application/json": components["schemas"]["DisputeRead"] } };
+      };
+    };
+  };
+  "/api/v1/bookings/{booking_id}/eway-bill/validate": {
+    post: {
+      parameters: {
+        path: { booking_id: string };
+      };
+      requestBody: {
+        content: { "application/json": components["schemas"]["EwayBillValidateRequest"] };
+      };
+      responses: {
+        200: { content: { "application/json": components["schemas"]["EwayBillValidateResponse"] } };
+      };
+    };
+  };
+  "/api/v1/bookings/{booking_id}/insurance-quote": {
+    post: {
+      parameters: {
+        path: { booking_id: string };
+      };
+      requestBody: {
+        content: { "application/json": components["schemas"]["InsuranceQuoteRequest"] };
+      };
+      responses: {
+        200: { content: { "application/json": components["schemas"]["InsuranceQuoteResponse"] } };
+      };
+    };
+  };
+  "/api/v1/admin/settlements": {
+    get: {
+      responses: {
+        200: { content: { "application/json": components["schemas"]["SettlementRecordRead"][] } };
+      };
+    };
+  };
+  "/api/v1/admin/settlements/process-due": {
+    post: {
+      responses: {
+        200: { content: { "application/json": components["schemas"]["SettlementRecordRead"][] } };
       };
     };
   };

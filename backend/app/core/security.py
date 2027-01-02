@@ -57,6 +57,7 @@ async def verify_firebase_token(
             firebase_auth.verify_id_token,
             creds.credentials,
             check_revoked=True,
+            clock_skew_seconds=60,
         )
     except Exception as exc:
         raise HTTPException(

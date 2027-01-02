@@ -83,7 +83,9 @@ export function ChatThread({ bookingId }: ChatThreadProps) {
   }, [bookingId, queryClient]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (typeof bottomRef.current?.scrollIntoView === "function") {
+      bottomRef.current.scrollIntoView({ behavior: "smooth" });
+    }
   }, [messages.length]);
 
   const sendMutation = useMutation({

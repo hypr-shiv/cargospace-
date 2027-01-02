@@ -1,6 +1,7 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import { LogOut, Truck } from "lucide-react";
+import { LanguageSwitcher, useI18n } from "@/shared/lib/i18n";
 
 export interface NavTab {
   to: string;
@@ -15,6 +16,7 @@ interface MobileShellProps {
 }
 
 export function MobileShell({ roleLabel, tabs, onSignOut }: MobileShellProps) {
+  const { t } = useI18n();
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-slate-50 shadow-sm">
       <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur">
@@ -23,17 +25,22 @@ export function MobileShell({ roleLabel, tabs, onSignOut }: MobileShellProps) {
             <Truck className="h-4 w-4" />
           </div>
           <span className="text-sm font-semibold tracking-tight text-slate-900">
-            CargoShare
+            {t("brand")}
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-blue-700">
-            {roleLabel}
-          </span>
+        <div className="flex items-center gap-1.5">
+          <LanguageSwitcher />
+          <Link
+            to="/login"
+            title="Switch section with same account"
+            className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-blue-700 hover:bg-blue-100"
+          >
+            {roleLabel} · Switch
+          </Link>
           <button
             type="button"
             onClick={onSignOut}
-            aria-label="Sign out"
+            aria-label={t("signOut")}
             className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <LogOut className="h-4 w-4" />

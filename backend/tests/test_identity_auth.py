@@ -10,7 +10,10 @@ async def test_healthz(api_client):
     assert "X-Correlation-ID" in res.headers
 
 
-async def test_auth_sync_and_me_flow(api_client):
+async def test_auth_sync_and_me_flow(api_client, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "ALLOW_DEV_ADMIN_LOGIN", False)
     client, app = api_client
     override_firebase_user(
         app,
@@ -64,7 +67,10 @@ async def test_auth_sync_and_me_flow(api_client):
     assert me_res.json()["role"] == "DRIVER"
 
 
-async def test_cannot_self_register_as_admin(api_client):
+async def test_cannot_self_register_as_admin(api_client, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "ALLOW_DEV_ADMIN_LOGIN", False)
     client, app = api_client
     override_firebase_user(
         app,
@@ -77,6 +83,47 @@ async def test_cannot_self_register_as_admin(api_client):
     )
     assert res.status_code == 403
     assert res.json()["error"]["message"] == "Cannot self-register with ADMIN role"
+
+
+async def test_dev_admin_toggle_and_unlocked_role_switching(api_client, monkeypatch):
+    from app.core.config import settings
+
+    client, app = api_client
+    monkeypatch.setattr(settings, "APP_ENV", "development")
+    monkeypatch.setattr(settings, "ALLOW_DEV_ADMIN_LOGIN", True)
+
+    override_firebase_user(
+        app,
+        FirebaseClaims(uid="fb-uid-multi", email="any.user@gmail.com", name="Any User"),
+    )
+
+    r1 = await client.post(
+        "/api/v1/auth/sync",
+        json={"requested_role": "ADMIN", "switch_role": True},
+    )
+    assert r1.status_code == 200
+    assert r1.json()["user"]["role"] == "ADMIN"
+
+    r2 = await client.post(
+        "/api/v1/auth/sync",
+        json={"requested_role": "TRADER", "switch_role": True},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["user"]["role"] == "TRADER"
+
+    r3 = await client.post(
+        "/api/v1/auth/sync",
+        json={"requested_role": "PROVIDER", "switch_role": True},
+    )
+    assert r3.status_code == 200
+    assert r3.json()["user"]["role"] == "PROVIDER"
+
+    r4 = await client.post(
+        "/api/v1/auth/sync",
+        json={"requested_role": "DRIVER", "switch_role": True},
+    )
+    assert r4.status_code == 200
+    assert r4.json()["user"]["role"] == "DRIVER"
 
 
 async def test_missing_token_returns_401(api_client):

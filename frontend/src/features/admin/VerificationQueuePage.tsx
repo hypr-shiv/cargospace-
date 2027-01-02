@@ -4,6 +4,7 @@ import { CheckCircle, ExternalLink, FileText, XCircle } from "lucide-react";
 import { Drawer } from "vaul";
 import { apiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { extractApiError } from "@/shared/lib/errors";
 import { formatIstDateTime } from "@/shared/lib/units";
 
 type ProviderProfileRead = components["schemas"]["ProviderProfileRead"];
@@ -33,16 +34,18 @@ export function VerificationQueuePage() {
           body: {
             decision,
             trust_tier: decision === "APPROVE" ? tier : "NONE",
-            notes: notes || null,
+            notes: notes.trim() || null,
           },
         }
       );
-      if (error) throw new Error("Failed to submit verification decision");
+      if (error) {
+        throw new Error(extractApiError(error, "Failed to submit verification decision"));
+      }
     },
     onSuccess: () => {
       setSelected(null);
       setNotes("");
-      queryClient.invalidateQueries({ queryKey: ["admin-pending-providers"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-pending-providers"] });
     },
   });
 
@@ -174,6 +177,12 @@ export function VerificationQueuePage() {
                     className="w-full rounded-xl border border-slate-300 p-2.5 text-xs"
                   />
                 </div>
+
+                {decisionMutation.error && (
+                  <p className="rounded-xl bg-red-50 p-2.5 text-xs font-medium text-red-700">
+                    {decisionMutation.error.message}
+                  </p>
+                )}
 
                 <div className="grid grid-cols-2 gap-2">
                   <button

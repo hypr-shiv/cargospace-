@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import { LogOut, ShieldCheck } from "lucide-react";
 
@@ -41,7 +41,13 @@ export function AdminShell({ items, onSignOut }: AdminShellProps) {
             </NavLink>
           ))}
         </nav>
-        <div className="border-t border-slate-200 p-3">
+        <div className="space-y-1 border-t border-slate-200 p-3">
+          <Link
+            to="/login"
+            className="flex min-h-11 w-full items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+          >
+            Switch Section
+          </Link>
           <button
             type="button"
             onClick={onSignOut}
@@ -60,14 +66,22 @@ export function AdminShell({ items, onSignOut }: AdminShellProps) {
             <ShieldCheck className="h-4 w-4 text-blue-600" />
             <span className="text-sm font-semibold">Admin</span>
           </div>
-          <button
-            type="button"
-            onClick={onSignOut}
-            aria-label="Sign out"
-            className="flex min-h-11 min-w-11 items-center justify-center text-slate-500"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <Link
+              to="/login"
+              className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-blue-700 hover:bg-blue-100"
+            >
+              Switch
+            </Link>
+            <button
+              type="button"
+              onClick={onSignOut}
+              aria-label="Sign out"
+              className="flex min-h-11 min-w-11 items-center justify-center text-slate-500"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 p-4 pb-24 lg:p-6 lg:pb-6">

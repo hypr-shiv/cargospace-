@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, KeyRound, Send } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useDriverJourneys, useDriverManifest } from "./useDriverManifests";
 import { apiClient } from "@/shared/api/client";
 import { DriverPhotoCapture } from "@/shared/components/DriverPhotoCapture";
@@ -117,8 +118,14 @@ export function DriverDeliverPage() {
       )}
 
       {readyToDeliver.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
-          No loaded or in-transit shipments awaiting delivery OTP.
+        <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
+          <p>No loaded or in-transit shipments awaiting delivery OTP.</p>
+          <Link
+            to="/driver"
+            className="inline-flex min-h-10 items-center rounded-xl bg-slate-900 px-3 font-semibold text-amber-400"
+          >
+            Open Manifest
+          </Link>
         </div>
       ) : (
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

@@ -1,13 +1,22 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Route, Sliders } from "lucide-react";
+import { Link } from "react-router-dom";
 import { apiClient } from "@/shared/api/client";
 import { RoutePreviewMap } from "@/shared/components/RoutePreviewMap";
 import {
   TruckFloorMap,
   type TruckFloorRectItem,
 } from "@/shared/components/TruckFloorMap";
+import { extractApiError } from "@/shared/lib/errors";
 import { ftToMm, kgToGrams, rupeesToPaise } from "@/shared/lib/units";
+
+function toLocalDateTimeInput(offsetHours: number): string {
+  const dt = new Date(Date.now() + offsetHours * 60 * 60 * 1000);
+  dt.setSeconds(0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
 
 export function PublishCapacityPage() {
   const queryClient = useQueryClient();
@@ -23,8 +32,8 @@ export function PublishCapacityPage() {
   const [assetId, setAssetId] = useState("");
   const [originName, setOriginName] = useState("");
   const [destinationName, setDestinationName] = useState("");
-  const [departureLocal, setDepartureLocal] = useState("");
-  const [arrivalLocal, setArrivalLocal] = useState("");
+  const [departureLocal, setDepartureLocal] = useState(() => toLocalDateTimeInput(2));
+  const [arrivalLocal, setArrivalLocal] = useState(() => toLocalDateTimeInput(10));
 
   const [createdJourney, setCreatedJourney] = useState<{
     id: string;
@@ -85,6 +94,16 @@ export function PublishCapacityPage() {
       if (!originName || !destinationName || !departureLocal || !arrivalLocal) {
         throw new Error("Enter origin, destination, departure, and ETA");
       }
+      const depDate = new Date(departureLocal);
+      const arrDate = new Date(arrivalLocal);
+      if (Number.isNaN(depDate.getTime()) || depDate <= new Date()) {
+        throw new Error(
+          "Departure time must be in the future so traders can search and book this capacity"
+        );
+      }
+      if (Number.isNaN(arrDate.getTime()) || arrDate <= depDate) {
+        throw new Error("Estimated arrival must be after departure time");
+      }
       const { data, error } = await apiClient.POST("/api/v1/journeys", {
         body: {
           asset_id: selectedAsset.id,
@@ -94,7 +113,9 @@ export function PublishCapacityPage() {
           estimated_arrival_at: new Date(arrivalLocal).toISOString(),
         },
       });
-      if (error || !data) throw new Error("Failed to geocode/create Pan-India journey");
+      if (error || !data) {
+        throw new Error(extractApiError(error, "Failed to geocode/create Pan-India journey"));
+      }
       return data;
     },
     onSuccess: (data) => {
@@ -119,7 +140,9 @@ export function PublishCapacityPage() {
           offline_occupied_weight_grams: kgToGrams(offlineWeightKg),
         },
       });
-      if (error || !data) throw new Error("Failed to publish capacity listing");
+      if (error || !data) {
+        throw new Error(extractApiError(error, "Failed to publish capacity listing"));
+      }
       return data;
     },
     onSuccess: (data) => {
@@ -157,6 +180,18 @@ export function PublishCapacityPage() {
               ))
             )}
           </select>
+
+          {assets.length === 0 && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+              <span>Approve KYC and add a truck in Fleet before publishing.</span>
+              <Link
+                to="/provider/fleet"
+                className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white"
+              >
+                Open Fleet
+              </Link>
+            </div>
+          )}
 
           <input
             type="text"

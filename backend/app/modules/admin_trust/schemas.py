@@ -58,3 +58,19 @@ class DisputeRead(BaseModel):
     resolved_by_admin_id: uuid.UUID | None
     created_at: datetime
     resolved_at: datetime | None
+
+
+class SettlementRecordRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    booking_id: uuid.UUID
+    provider_id: uuid.UUID
+    gross_amount_paise: int
+    platform_fee_paise: int
+    net_payout_paise: int
+    status: str
+    scheduled_for: datetime
+    released_at: datetime | None
+    payout_reference: str | None
+    created_at: datetime

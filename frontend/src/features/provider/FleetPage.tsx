@@ -10,10 +10,14 @@ import {
 } from "@/shared/components/ModelLookupField";
 import { PhotoCapture } from "@/shared/components/PhotoCapture";
 import { cmToMm, gramsToKg, kgToGrams, mmToCm } from "@/shared/lib/units";
+import { extractApiError } from "@/shared/lib/errors";
 
 type BusinessType = components["schemas"]["BusinessType"];
 type VehicleType = components["schemas"]["VehicleType"];
 type PermitType = components["schemas"]["PermitType"];
+
+const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 export function FleetPage() {
   const queryClient = useQueryClient();
@@ -43,6 +47,7 @@ export function FleetPage() {
   const [gstin, setGstin] = useState("");
   const [city, setCity] = useState("");
   const [stateName, setStateName] = useState("");
+  const [kycSuccess, setKycSuccess] = useState<string | null>(null);
 
   // Add Truck drawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -65,30 +70,66 @@ export function FleetPage() {
 
   const applyMutation = useMutation({
     mutationFn: async (submitForReview: boolean) => {
+      setKycSuccess(null);
+      const cleanName = (businessName || profile?.business_name || "").trim();
+      const cleanPan = (panNumber || profile?.pan_number || "").replace(/\s+/g, "").toUpperCase();
+      const rawGstin = gstin || profile?.gstin || "";
+      const cleanGstin = rawGstin.replace(/\s+/g, "").toUpperCase();
+      const cleanCity = (city || profile?.city || "").trim();
+      const cleanState = (stateName || profile?.state || "").trim();
+
+      if (cleanName.length < 2) {
+        throw new Error("Enter Business / Transport Name (at least 2 characters).");
+      }
+      if (!PAN_REGEX.test(cleanPan)) {
+        throw new Error(
+          "PAN must be 10 characters: 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)."
+        );
+      }
+      if (cleanGstin && !GSTIN_REGEX.test(cleanGstin)) {
+        throw new Error(
+          "GSTIN must be 15 valid characters (e.g. 27ABCDE1234F1Z5), or leave blank."
+        );
+      }
+      if (cleanCity.length < 2 || cleanState.length < 2) {
+        throw new Error("Enter both City and State (e.g. Indore, Maharashtra).");
+      }
+
       const { data, error } = await apiClient.POST("/api/v1/providers/apply", {
         body: {
-          business_name: businessName || profile?.business_name || "",
+          business_name: cleanName,
           business_type: businessType,
-          pan_number: (panNumber || profile?.pan_number || "").toUpperCase(),
-          gstin: gstin ? gstin.toUpperCase() : null,
-          city: city || profile?.city || "",
-          state: stateName || profile?.state || "",
+          pan_number: cleanPan,
+          gstin: cleanGstin || null,
+          city: cleanCity,
+          state: cleanState,
           submit_for_review: submitForReview,
         },
       });
-      if (error || !data) throw new Error("Failed to submit KYC application");
+      if (error || !data) {
+        throw new Error(extractApiError(error, "Failed to submit KYC application"));
+      }
       return data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["provider-me"] });
+    onSuccess: (updated) => {
+      setKycSuccess(
+        updated.verification_status === "PENDING_REVIEW"
+          ? "KYC submitted! Upload PAN/Bank docs below or approve from Admin."
+          : "KYC draft saved."
+      );
+      void queryClient.invalidateQueries({ queryKey: ["provider-me"] });
     },
   });
 
   const createAssetMutation = useMutation({
     mutationFn: async () => {
+      const cleanReg = regNumber.replace(/\s+/g, "").toUpperCase();
+      if (cleanReg.length < 6) {
+        throw new Error("Enter valid vehicle registration (e.g. MH12AB1234).");
+      }
       const { data, error } = await apiClient.POST("/api/v1/assets", {
         body: {
-          registration_number: regNumber,
+          registration_number: cleanReg,
           vehicle_type: vehicleType,
           internal_length_mm: cmToMm(lengthCm),
           internal_width_mm: cmToMm(widthCm),
@@ -104,13 +145,15 @@ export function FleetPage() {
           insurance_expiry_date: insuranceExpiry,
         },
       });
-      if (error || !data) throw new Error("Failed to register truck");
+      if (error || !data) {
+        throw new Error(extractApiError(error, "Failed to register truck"));
+      }
       return data;
     },
     onSuccess: () => {
       setDrawerOpen(false);
       setRegNumber("");
-      queryClient.invalidateQueries({ queryKey: ["provider-assets"] });
+      void queryClient.invalidateQueries({ queryKey: ["provider-assets"] });
     },
   });
 
@@ -161,6 +204,14 @@ export function FleetPage() {
           </p>
         )}
 
+        {profile?.verification_status === "PENDING_REVIEW" && (
+          <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+            Documents received ({profile.documents.length} uploaded). Waiting for{" "}
+            <strong>Admin approval</strong> before adding trucks and publishing
+            capacity.
+          </p>
+        )}
+
         {!isApproved && (
           <div className="mt-3 space-y-2.5">
             <input
@@ -184,17 +235,23 @@ export function FleetPage() {
               </select>
               <input
                 type="text"
+                maxLength={10}
                 placeholder={profile?.pan_number || "PAN (e.g. ABCDE1234F)"}
                 value={panNumber}
-                onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
+                onChange={(e) =>
+                  setPanNumber(e.target.value.replace(/\s+/g, "").toUpperCase())
+                }
                 className="h-11 rounded-xl border border-slate-300 px-3 text-xs uppercase"
               />
             </div>
             <input
               type="text"
-              placeholder={profile?.gstin || "GSTIN (optional)"}
+              maxLength={15}
+              placeholder={profile?.gstin || "GSTIN (optional, e.g. 27ABCDE1234F1Z5)"}
               value={gstin}
-              onChange={(e) => setGstin(e.target.value.toUpperCase())}
+              onChange={(e) =>
+                setGstin(e.target.value.replace(/\s+/g, "").toUpperCase())
+              }
               className="h-11 w-full rounded-xl border border-slate-300 px-3 text-xs uppercase"
             />
             <div className="grid grid-cols-2 gap-2">
@@ -213,6 +270,18 @@ export function FleetPage() {
                 className="h-11 rounded-xl border border-slate-300 px-3 text-xs"
               />
             </div>
+
+            {applyMutation.error && (
+              <p className="rounded-xl bg-red-50 p-2.5 text-xs font-medium text-red-700">
+                {applyMutation.error.message}
+              </p>
+            )}
+
+            {kycSuccess && (
+              <p className="rounded-xl bg-emerald-50 p-2.5 text-xs font-medium text-emerald-900">
+                {kycSuccess}
+              </p>
+            )}
 
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
@@ -478,6 +547,12 @@ export function FleetPage() {
                   />
                 </label>
               </div>
+
+              {createAssetMutation.error && (
+                <p className="rounded-xl bg-red-50 p-2.5 text-xs font-medium text-red-700">
+                  {createAssetMutation.error.message}
+                </p>
+              )}
 
               <button
                 type="button"
