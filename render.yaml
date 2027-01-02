@@ -4,6 +4,7 @@ databases:
     user: cargoshare
     plan: basic-256mb
     region: singapore
+    ipAllowList: []
 
 services:
   - type: keyvalue
@@ -11,6 +12,7 @@ services:
     plan: free
     region: singapore
     maxmemoryPolicy: noeviction
+    ipAllowList: []
 
   - type: web
     name: cargoshare-api
