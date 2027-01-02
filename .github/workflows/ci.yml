@@ -37,6 +37,12 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend deps for OpenAPI export
+        working-directory: .
+        run: pip install -e "./backend"
       - name: Verify OpenAPI TypeScript contract matches FastAPI app
         working-directory: .
         run: |
@@ -55,10 +61,11 @@ jobs:
         with:
           node-version: "22"
       - run: pip install -e "./backend[dev]"
-      - run: npm ci --prefix frontend && npx --prefix frontend playwright install chromium
+      - run: npm ci --prefix frontend && npm --prefix frontend install --no-save @playwright/test && npx --prefix frontend playwright install chromium
       - name: Run 390x844 mobile E2E suite
         run: |
-          DATABASE_URL="sqlite+aiosqlite:///./e2e.db" alembic -c backend/alembic.ini upgrade head
-          DATABASE_URL="sqlite+aiosqlite:///./e2e.db" uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 &
+          (cd backend && DATABASE_URL="sqlite+aiosqlite:///./e2e.db" alembic upgrade head)
+          (cd backend && DATABASE_URL="sqlite+aiosqlite:///./e2e.db" uvicorn app.main:app --host 127.0.0.1 --port 8000) &
           npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 &
-          npx --prefix frontend playwright test
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/healthz >/dev/null && curl -sf http://127.0.0.1:5173 >/dev/null && break; sleep 1; done
+          (cd frontend && npx playwright test)
