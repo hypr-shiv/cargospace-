@@ -1,14 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, Plus, Route, UserCheck } from "lucide-react";
+import { Box, Plus, Route, UserCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Drawer } from "vaul";
 import { useAuth } from "@/features/auth/AuthContext";
 import { apiClient } from "@/shared/api/client";
-import {
-  TruckFloorMap,
-  type TruckFloorRectItem,
-} from "@/shared/components/TruckFloorMap";
+import type { TruckFloorRectItem } from "@/shared/components/TruckFloorMap";
+import { TruckSpace3D } from "@/shared/components/TruckSpace3D";
 import { formatIstDateTime, gramsToKg, paiseToInr } from "@/shared/lib/units";
 
 export function JourneysPage() {
@@ -148,8 +146,8 @@ export function JourneysPage() {
                       onClick={() => setInspectListingId(listing.id)}
                       className="flex min-h-10 items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white"
                     >
-                      <LayoutGrid className="h-3.5 w-3.5" />
-                      <span>2D Floor</span>
+                      <Box className="h-3.5 w-3.5" />
+                      <span>3D Floor</span>
                     </button>
                   </div>
                 )}
@@ -210,13 +208,15 @@ export function JourneysPage() {
           <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[85dvh] max-w-md overflow-y-auto rounded-t-2xl bg-white p-5">
             <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-300" />
             <Drawer.Title className="mb-3 text-base font-bold text-slate-900">
-              2D Truck Floor Loading Plan
+              3D Truck Floor Loading Plan
             </Drawer.Title>
             {layout && (
-              <TruckFloorMap
+              <TruckSpace3D
                 effectiveLengthMm={layout.effective_length_mm}
                 effectiveWidthMm={layout.effective_width_mm}
+                effectiveHeightMm={layout.usable_height_mm}
                 rects={layout.rects}
+                selectedRectId={selectedRect?.id}
                 onSelectRect={(r) => setSelectedRect(r)}
               />
             )}

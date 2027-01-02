@@ -18,6 +18,7 @@ import type { components } from "@/shared/api/schema";
 import { BookingCompliancePanel } from "@/shared/components/BookingCompliancePanel";
 import { ChatThread } from "@/shared/components/ChatThread";
 import { HoldCountdown } from "@/shared/components/HoldCountdown";
+import { extractApiError } from "@/shared/lib/errors";
 import { getFirebaseAuth } from "@/shared/lib/firebase";
 import { formatIstDateTime, gramsToKg, paiseToInr } from "@/shared/lib/units";
 
@@ -100,7 +101,9 @@ export function BookingsPage() {
       const { data, error } = await apiClient.POST("/api/v1/payments/orders", {
         body: { booking_id: bookingId },
       });
-      if (error || !data) throw new Error("Failed to create payment order");
+      if (error || !data) {
+        throw new Error(extractApiError(error, "Failed to create payment order"));
+      }
       return data;
     },
     onSuccess: (order) => {
@@ -116,7 +119,9 @@ export function BookingsPage() {
       const { data, error } = await apiClient.POST("/api/v1/payments/sandbox/confirm", {
         body: { booking_id: bookingId },
       });
-      if (error || !data) throw new Error("Failed to confirm sandbox payment");
+      if (error || !data) {
+        throw new Error(extractApiError(error, "Failed to confirm sandbox payment"));
+      }
       return data;
     },
     onSuccess: (ack) => {
@@ -132,7 +137,9 @@ export function BookingsPage() {
       const { error } = await apiClient.POST("/api/v1/bookings/{booking_id}/cancel", {
         params: { path: { booking_id: bookingId } },
       });
-      if (error) throw new Error("Failed to cancel hold");
+      if (error) {
+        throw new Error(extractApiError(error, "Failed to cancel hold"));
+      }
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
@@ -215,6 +222,12 @@ export function BookingsPage() {
       {orderNotice && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs font-medium text-blue-900">
           {orderNotice}
+        </div>
+      )}
+
+      {(payMutation.error || sandboxPayMutation.error || cancelMutation.error) && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
+          {(payMutation.error ?? sandboxPayMutation.error ?? cancelMutation.error)?.message}
         </div>
       )}
 

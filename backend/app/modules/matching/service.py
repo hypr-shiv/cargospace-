@@ -259,6 +259,7 @@ async def search_matching_capacity(
                 layout_preview=LayoutPreviewRead(
                     effective_length_mm=box.effective_length_mm,
                     effective_width_mm=box.effective_width_mm,
+                    effective_height_mm=box.usable_height_mm,
                     rects=preview_rects,
                 ),
             )

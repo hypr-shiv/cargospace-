@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import uuid
 
 import httpx
 
@@ -20,11 +21,21 @@ class RazorpayGateway:
         key_secret: str,
         webhook_secret: str,
         base_url: str = "https://api.razorpay.com/v1",
+        sandbox_fallback: bool = False,
     ) -> None:
         self.key_id = key_id
         self.key_secret = key_secret
         self.webhook_secret = webhook_secret
         self.base_url = base_url.rstrip("/")
+        self.sandbox_fallback = sandbox_fallback
+
+    def _use_local_sandbox(self) -> bool:
+        return self.sandbox_fallback and (
+            not self.key_id
+            or not self.key_secret
+            or self.key_id == "rzp_test_placeholder"
+            or self.key_secret == "rzp_test_secret"
+        )
 
     async def create_order(
         self,
@@ -33,6 +44,14 @@ class RazorpayGateway:
         expire_by_epoch: int,
         notes: dict[str, str] | None = None,
     ) -> GatewayOrderResult:
+        if self._use_local_sandbox():
+            return GatewayOrderResult(
+                gateway_provider=self.provider_name,
+                gateway_order_id=f"order_sandbox_{uuid.uuid4().hex[:14]}",
+                amount_paise=amount_paise,
+                currency="INR",
+                checkout_key=self.key_id or "rzp_test_sandbox",
+            )
         payload = {
             "amount": amount_paise,
             "currency": "INR",
@@ -91,6 +110,11 @@ class RazorpayGateway:
         amount_paise: int,
         idempotency_key: str,
     ) -> GatewayRefundResult:
+        if self._use_local_sandbox():
+            return GatewayRefundResult(
+                gateway_refund_id=f"rfnd_sandbox_{uuid.uuid4().hex[:14]}",
+                status="PROCESSED",
+            )
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 resp = await client.post(

@@ -13,10 +13,8 @@ import { useDriverJourneys, useDriverManifest } from "./useDriverManifests";
 import { apiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { ChatThread } from "@/shared/components/ChatThread";
-import {
-  TruckFloorMap,
-  type TruckFloorRectItem,
-} from "@/shared/components/TruckFloorMap";
+import type { TruckFloorRectItem } from "@/shared/components/TruckFloorMap";
+import { TruckSpace3D } from "@/shared/components/TruckSpace3D";
 import { formatIstDateTime, gramsToKg } from "@/shared/lib/units";
 
 type MilestoneType = components["schemas"]["MilestoneType"];
@@ -174,9 +172,11 @@ export function DriverManifestPage() {
 
                 {floorRects.length > 0 && (
                   <div className="mt-3">
-                    <TruckFloorMap
+                    <TruckSpace3D
+                      compact
                       effectiveLengthMm={manifest.usable_length_mm}
                       effectiveWidthMm={manifest.usable_width_mm}
+                      effectiveHeightMm={manifest.usable_height_mm}
                       rects={floorRects}
                     />
                   </div>

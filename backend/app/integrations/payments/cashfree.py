@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import uuid
 
 import httpx
 
@@ -21,11 +22,21 @@ class CashfreeGateway:
         secret_key: str,
         webhook_secret: str,
         base_url: str = "https://sandbox.cashfree.com/pg",
+        sandbox_fallback: bool = False,
     ) -> None:
         self.app_id = app_id
         self.secret_key = secret_key
         self.webhook_secret = webhook_secret
         self.base_url = base_url.rstrip("/")
+        self.sandbox_fallback = sandbox_fallback
+
+    def _use_local_sandbox(self) -> bool:
+        return self.sandbox_fallback and (
+            not self.app_id
+            or not self.secret_key
+            or self.app_id == "cf_test_app"
+            or self.secret_key == "cf_test_secret"
+        )
 
     async def create_order(
         self,
@@ -34,6 +45,14 @@ class CashfreeGateway:
         expire_by_epoch: int,
         notes: dict[str, str] | None = None,
     ) -> GatewayOrderResult:
+        if self._use_local_sandbox():
+            return GatewayOrderResult(
+                gateway_provider=self.provider_name,
+                gateway_order_id=f"cf_sandbox_{uuid.uuid4().hex[:12]}",
+                amount_paise=amount_paise,
+                currency="INR",
+                checkout_key=f"session_sandbox_{receipt}",
+            )
         headers = {
             "x-client-id": self.app_id,
             "x-client-secret": self.secret_key,
@@ -96,6 +115,11 @@ class CashfreeGateway:
         amount_paise: int,
         idempotency_key: str,
     ) -> GatewayRefundResult:
+        if self._use_local_sandbox():
+            return GatewayRefundResult(
+                gateway_refund_id=f"cf_rfnd_sandbox_{uuid.uuid4().hex[:12]}",
+                status="PROCESSED",
+            )
         headers = {
             "x-client-id": self.app_id,
             "x-client-secret": self.secret_key,

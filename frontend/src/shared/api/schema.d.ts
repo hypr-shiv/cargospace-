@@ -365,6 +365,7 @@ export interface components {
       layout_preview: {
         effective_length_mm: number;
         effective_width_mm: number;
+        effective_height_mm?: number;
         rects: components["schemas"]["PreviewRectRead"][];
       };
     };

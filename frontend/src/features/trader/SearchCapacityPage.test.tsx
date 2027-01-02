@@ -92,8 +92,8 @@ vi.mock("@/shared/api/client", () => ({
   },
 }));
 
-describe("SearchCapacityPage 2D fit preview", () => {
-  it("renders matching corridor card and opens 2D portrait truck preview", async () => {
+describe("SearchCapacityPage 3D floor mapping", () => {
+  it("renders matching corridor card and opens 3D truck floor mapping preview", async () => {
     const qc = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -106,15 +106,15 @@ describe("SearchCapacityPage 2D fit preview", () => {
       </MemoryRouter>
     );
 
-    const previewBtn = await waitFor(() => screen.getByText("Preview 2D Fit"));
+    const previewBtn = await waitFor(() => screen.getByText("Preview 3D Fit"));
     expect(screen.getByText(/Malwa Roadlines/i)).toBeTruthy();
 
     fireEvent.click(previewBtn);
 
-    const svgMap = await waitFor(() =>
-      screen.getByRole("img", { name: /Portrait 2D truck floor loading map/i })
+    const svg3d = await waitFor(() =>
+      screen.getByRole("img", { name: /Interactive 3D truck cargo space visualization/i })
     );
-    expect(svgMap).toBeTruthy();
+    expect(svg3d).toBeTruthy();
     expect(screen.getByText("Onion Sack ×7")).toBeTruthy();
   });
 
@@ -217,6 +217,14 @@ describe("SearchCapacityPage 2D fit preview", () => {
 
     const reserveBtn = await waitFor(() => screen.getByText("Reserve & Pay"));
     fireEvent.click(reserveBtn);
+
+    const checkout3dBtn = await waitFor(() =>
+      screen.getByText("Your 3D Cargo Placement Inside Truck")
+    );
+    expect(checkout3dBtn).toBeTruthy();
+    expect(
+      screen.getByRole("img", { name: /Interactive 3D truck cargo space visualization/i })
+    ).toBeTruthy();
 
     const payBtn = await waitFor(() => screen.getByText(/Pay .* \(UPI \/ Card\)/i));
     fireEvent.click(payBtn);

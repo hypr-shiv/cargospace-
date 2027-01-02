@@ -232,3 +232,38 @@ async def test_cancel_hold_frees_capacity(api_client, db_session):
         json={"listing_id": listing["id"], "cargo_requirement_id": cargo["id"]},
     )
     assert b_again.status_code == 201
+
+
+async def test_gateway_placeholder_keys_use_instant_sandbox_fallback():
+    from app.integrations.payments.cashfree import CashfreeGateway
+    from app.integrations.payments.razorpay import RazorpayGateway
+
+    rzp = RazorpayGateway(
+        key_id="rzp_test_placeholder",
+        key_secret="rzp_test_secret",
+        webhook_secret="rzp_webhook_secret",
+        sandbox_fallback=True,
+    )
+    rzp_order = await rzp.create_order(
+        amount_paise=150_000,
+        receipt="CS-2701-TEST",
+        expire_by_epoch=1800000000,
+    )
+    assert rzp_order.gateway_order_id.startswith("order_sandbox_")
+    rzp_refund = await rzp.create_refund("pay_1", 150_000, "idemp-r1")
+    assert rzp_refund.status == "PROCESSED"
+
+    cf = CashfreeGateway(
+        app_id="cf_test_app",
+        secret_key="cf_test_secret",
+        webhook_secret="cf_webhook_secret",
+        sandbox_fallback=True,
+    )
+    cf_order = await cf.create_order(
+        amount_paise=150_000,
+        receipt="CS-2701-TEST",
+        expire_by_epoch=1800000000,
+    )
+    assert cf_order.gateway_order_id.startswith("cf_sandbox_")
+    cf_refund = await cf.create_refund("pay_2", 150_000, "idemp-c1")
+    assert cf_refund.status == "PROCESSED"

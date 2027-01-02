@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
+  Box,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   Filter,
-  LayoutGrid,
   Plus,
   Search,
   ShieldCheck,
@@ -15,10 +17,8 @@ import { apiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { BookingCompliancePanel } from "@/shared/components/BookingCompliancePanel";
 import { HoldCountdown } from "@/shared/components/HoldCountdown";
-import {
-  TruckFloorMap,
-  type TruckFloorRectItem,
-} from "@/shared/components/TruckFloorMap";
+import type { TruckFloorRectItem } from "@/shared/components/TruckFloorMap";
+import { TruckSpace3D } from "@/shared/components/TruckSpace3D";
 import {
   formatIstDateTime,
   gramsToKg,
@@ -41,6 +41,8 @@ export function SearchCapacityPage() {
   const [previewMatch, setPreviewMatch] = useState<MatchingCandidate | null>(null);
   const [selectedRect, setSelectedRect] = useState<TruckFloorRectItem | null>(null);
   const [activeHold, setActiveHold] = useState<BookingRead | null>(null);
+  const [checkoutMatch, setCheckoutMatch] = useState<MatchingCandidate | null>(null);
+  const [showCheckout3D, setShowCheckout3D] = useState(true);
   const [paymentOrder, setPaymentOrder] = useState<PaymentOrderRead | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
@@ -79,9 +81,11 @@ export function SearchCapacityPage() {
   const matches = searchMutation.data?.matches ?? [];
 
   const holdMutation = useMutation({
-    mutationFn: async (listingId: string) => {
+    mutationFn: async (match: MatchingCandidate) => {
       setCheckoutError(null);
       setPaymentOrder(null);
+      setCheckoutMatch(match);
+      setShowCheckout3D(true);
       const idempKey =
         typeof crypto !== "undefined" && "randomUUID" in crypto
           ? crypto.randomUUID()
@@ -89,7 +93,7 @@ export function SearchCapacityPage() {
       const { data, error } = await apiClient.POST("/api/v1/bookings/holds", {
         headers: { "Idempotency-Key": idempKey },
         body: {
-          listing_id: listingId,
+          listing_id: match.listing_id,
           cargo_requirement_id: activeCargoId,
         },
       });
@@ -234,14 +238,14 @@ export function SearchCapacityPage() {
             </p>
             <p>
               The <strong>Reserve &amp; Pay</strong> booking button appears on
-              verified provider truck listings matching your route within{" "}
-              <strong>{radiusKm} km</strong>. Right now no approved provider has
-              published open space for this corridor.
+              verified provider truck listings within <strong>{radiusKm} km</strong>{" "}
+              whose departure is in the future, fits your preferred date, and has
+              enough remaining payload weight and 2D floor space for your cargo.
             </p>
             <p className="text-[11px] text-slate-500">
-              To test end-to-end: sign in as <strong>Logistics Provider</strong> →
-              add KYC &amp; truck → approve in Admin → create Journey &amp;{" "}
-              <strong>Publish</strong> capacity → return here to book.
+              Tip: Check that your cargo weight is &le; the truck&apos;s free
+              payload (after offline weight) and the truck departs on or after
+              your cargo&apos;s preferred date.
             </p>
           </div>
         )}
@@ -291,16 +295,16 @@ export function SearchCapacityPage() {
                   setPreviewMatch(m);
                   setSelectedRect(null);
                 }}
-                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800"
+                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
               >
-                <LayoutGrid className="h-4 w-4 text-emerald-600" />
-                <span>Preview 2D Fit</span>
+                <Box className="h-4 w-4 text-emerald-700" />
+                <span>Preview 3D Fit</span>
               </button>
               <button
                 type="button"
                 disabled={holdMutation.isPending}
-                onClick={() => holdMutation.mutate(m.listing_id)}
-                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-xs font-semibold text-white"
+                onClick={() => holdMutation.mutate(m)}
+                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white"
               >
                 <CreditCard className="h-4 w-4" />
                 <span>Reserve &amp; Pay</span>
@@ -383,7 +387,7 @@ export function SearchCapacityPage() {
             {previewMatch && (
               <div className="space-y-3">
                 <Drawer.Title className="text-base font-bold text-slate-900">
-                  2D Fit Preview — {previewMatch.provider_name}
+                  3D Truck Space Preview — {previewMatch.provider_name}
                 </Drawer.Title>
                 <div className="flex flex-wrap gap-2 text-[11px]">
                   <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
@@ -397,10 +401,12 @@ export function SearchCapacityPage() {
                   </span>
                 </div>
 
-                <TruckFloorMap
+                <TruckSpace3D
                   effectiveLengthMm={previewMatch.layout_preview.effective_length_mm}
                   effectiveWidthMm={previewMatch.layout_preview.effective_width_mm}
+                  effectiveHeightMm={previewMatch.layout_preview.effective_height_mm}
                   rects={previewMatch.layout_preview.rects}
+                  selectedRectId={selectedRect?.id}
                   onSelectRect={(r) => setSelectedRect(r)}
                 />
 
@@ -409,9 +415,10 @@ export function SearchCapacityPage() {
                     <p className="font-bold text-slate-900">{selectedRect.label}</p>
                     <p className="text-slate-600">
                       Position: ({(selectedRect.x_mm / 10).toFixed(0)},{" "}
-                      {(selectedRect.y_mm / 10).toFixed(0)}) cm · Size:{" "}
+                      {(selectedRect.y_mm / 10).toFixed(0)}) cm · 3D Size:{" "}
                       {(selectedRect.length_mm / 10).toFixed(0)} ×{" "}
-                      {(selectedRect.width_mm / 10).toFixed(0)} cm
+                      {(selectedRect.width_mm / 10).toFixed(0)} ×{" "}
+                      {(selectedRect.used_height_mm / 10).toFixed(0)} cm
                       {selectedRect.rotated ? " · Rotated 90°" : ""}
                     </p>
                   </div>
@@ -420,7 +427,7 @@ export function SearchCapacityPage() {
                 <button
                   type="button"
                   disabled={holdMutation.isPending}
-                  onClick={() => holdMutation.mutate(previewMatch.listing_id)}
+                  onClick={() => holdMutation.mutate(previewMatch)}
                   className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-semibold text-white"
                 >
                   <CreditCard className="h-4 w-4" />
@@ -440,13 +447,14 @@ export function SearchCapacityPage() {
         onOpenChange={(open) => {
           if (!open) {
             setActiveHold(null);
+            setCheckoutMatch(null);
             setPaymentOrder(null);
           }
         }}
       >
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40" />
-          <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-md rounded-t-2xl bg-white p-5">
+          <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[90dvh] max-w-md overflow-y-auto rounded-t-2xl bg-white p-5">
             <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-300" />
             {activeHold && (
               <div className="space-y-3">
@@ -456,6 +464,41 @@ export function SearchCapacityPage() {
 
                 {activeHold.hold_expires_at && (
                   <HoldCountdown holdExpiresAt={activeHold.hold_expires_at} />
+                )}
+
+                {checkoutMatch && (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowCheckout3D((v) => !v)}
+                      className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Box className="h-4 w-4 text-emerald-600" />
+                        <span>Your 3D Cargo Placement Inside Truck</span>
+                      </span>
+                      {showCheckout3D ? (
+                        <ChevronUp className="h-4 w-4 text-slate-500" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-slate-500" />
+                      )}
+                    </button>
+                    {showCheckout3D && (
+                      <TruckSpace3D
+                        compact
+                        effectiveLengthMm={
+                          checkoutMatch.layout_preview.effective_length_mm
+                        }
+                        effectiveWidthMm={
+                          checkoutMatch.layout_preview.effective_width_mm
+                        }
+                        effectiveHeightMm={
+                          checkoutMatch.layout_preview.effective_height_mm
+                        }
+                        rects={checkoutMatch.layout_preview.rects}
+                      />
+                    )}
+                  </div>
                 )}
 
                 <div className="rounded-xl bg-slate-50 p-3 text-xs">

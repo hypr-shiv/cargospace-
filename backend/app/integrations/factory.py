@@ -93,16 +93,19 @@ def get_notification_sender() -> NotificationSender:
 
 @lru_cache
 def get_payment_gateway() -> PaymentGateway:
+    allow_sandbox = settings.APP_ENV != "production"
     if settings.PAYMENT_PROVIDER == "cashfree":
         return CashfreeGateway(
             app_id=settings.CASHFREE_APP_ID,
             secret_key=settings.CASHFREE_SECRET_KEY,
             webhook_secret=settings.CASHFREE_WEBHOOK_SECRET,
+            sandbox_fallback=allow_sandbox,
         )
     return RazorpayGateway(
         key_id=settings.RAZORPAY_KEY_ID,
         key_secret=settings.RAZORPAY_KEY_SECRET,
         webhook_secret=settings.RAZORPAY_WEBHOOK_SECRET,
+        sandbox_fallback=allow_sandbox,
     )
 
 

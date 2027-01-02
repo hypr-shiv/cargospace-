@@ -4,10 +4,8 @@ import { CheckCircle2, Route, Sliders } from "lucide-react";
 import { Link } from "react-router-dom";
 import { apiClient } from "@/shared/api/client";
 import { RoutePreviewMap } from "@/shared/components/RoutePreviewMap";
-import {
-  TruckFloorMap,
-  type TruckFloorRectItem,
-} from "@/shared/components/TruckFloorMap";
+import type { TruckFloorRectItem } from "@/shared/components/TruckFloorMap";
+import { TruckSpace3D } from "@/shared/components/TruckSpace3D";
 import { extractApiError } from "@/shared/lib/errors";
 import { ftToMm, kgToGrams, rupeesToPaise } from "@/shared/lib/units";
 
@@ -284,10 +282,26 @@ export function PublishCapacityPage() {
                 <input
                   type="number"
                   min={0}
+                  max={
+                    selectedAsset
+                      ? Math.round(selectedAsset.max_payload_grams / 1000)
+                      : undefined
+                  }
                   value={offlineWeightKg}
                   onChange={(e) => setOfflineWeightKg(Number(e.target.value))}
                   className="mt-0.5 h-10 w-full rounded-lg border border-slate-300 px-2 text-xs"
                 />
+                {selectedAsset && (
+                  <span className="mt-0.5 block text-[10px] font-medium text-blue-700">
+                    Free payload left:{" "}
+                    {Math.max(
+                      0,
+                      Math.round(selectedAsset.max_payload_grams / 1000) -
+                        offlineWeightKg
+                    )}{" "}
+                    / {Math.round(selectedAsset.max_payload_grams / 1000)} kg
+                  </span>
+                )}
               </label>
               <label className="text-[11px] text-slate-600">
                 Rate (INR / kg)
@@ -302,9 +316,10 @@ export function PublishCapacityPage() {
               </label>
             </div>
 
-            <TruckFloorMap
+            <TruckSpace3D
               effectiveLengthMm={effLengthMm}
               effectiveWidthMm={effWidthMm}
+              effectiveHeightMm={selectedAsset?.internal_height_mm ?? 2000}
               rects={previewRects}
             />
 

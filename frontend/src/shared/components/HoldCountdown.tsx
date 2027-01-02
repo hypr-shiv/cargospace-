@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Clock } from "lucide-react";
 import { secondsUntilUtc } from "@/shared/lib/units";
 
@@ -16,19 +16,27 @@ interface HoldCountdownProps {
 
 export function HoldCountdown({ holdExpiresAt, onExpire }: HoldCountdownProps) {
   const [remaining, setRemaining] = useState(() => secondsUntilUtc(holdExpiresAt));
+  const onExpireRef = useRef(onExpire);
+  onExpireRef.current = onExpire;
 
   useEffect(() => {
+    let wasPositive = secondsUntilUtc(holdExpiresAt) > 0;
+    let fired = false;
+
     const tick = () => {
       const next = secondsUntilUtc(holdExpiresAt);
       setRemaining(next);
-      if (next === 0) {
-        onExpire?.();
+      if (next > 0) {
+        wasPositive = true;
+      } else if (wasPositive && !fired) {
+        fired = true;
+        onExpireRef.current?.();
       }
     };
     tick();
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
-  }, [holdExpiresAt, onExpire]);
+  }, [holdExpiresAt]);
 
   const expired = remaining <= 0;
 

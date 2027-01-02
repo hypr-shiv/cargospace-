@@ -30,6 +30,7 @@ class PreviewRectRead(BaseModel):
 class LayoutPreviewRead(BaseModel):
     effective_length_mm: int
     effective_width_mm: int
+    effective_height_mm: int = 2000
     rects: list[PreviewRectRead]
 
 
